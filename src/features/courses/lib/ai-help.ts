@@ -42,4 +42,6 @@ export const AI_WAIT: Partial<Record<AiFeature, string>> = {
   FEEDBACK: "Reading the answer and drafting a comment.",
   REPORT_COMMENTS: "Drafting the comments. A whole class can take a minute or two.",
   GAPS: "Comparing your lessons with the curriculum. This can take up to a minute.",
+  NOTES: "Reading the transcript and writing notes. A long session can take a minute or two.",
+  DIAGRAM: "Drawing the diagram. This can take up to a minute.",
 };

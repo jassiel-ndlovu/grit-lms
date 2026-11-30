@@ -18,8 +18,10 @@ import { listActiveSubmissionsByCourseId } from "@/features/assignments/queries"
 import { assignmentRoutes } from "@/features/assignments/routes";
 import { hasService } from "@/features/billing/services";
 import { getAttendanceSheet, listCalendarOccurrences } from "@/features/calendar/actions";
+import { aiHelpFor } from "@/features/courses/ai-help";
 import { courseRoutes } from "@/features/courses/components/course-frame";
 import { studentCourseRoutes } from "@/features/courses/lib/student-routes";
+import { AiSessionNotes } from "@/features/events/components/ai-notes";
 import { ClassMode, type ClassModeProps } from "@/features/events/components/class-mode";
 import type { SheetLearner } from "@/features/events/components/attendance-sheet";
 import { calendarRoutes, dayKeyOf, takesAttendance } from "@/features/events/lib/calendar-ui";
@@ -32,6 +34,8 @@ import { prisma } from "@/lib/db";
 import { getViewer } from "@/lib/viewer";
 
 export const metadata = { title: "Class" };
+// Notes from a long transcript can take a couple of minutes.
+export const maxDuration = 180;
 
 const DAY = 24 * 60 * 60 * 1000;
 /** A moved session can sit this far from its original date (the calendar's own limit is 120 days). */
@@ -82,13 +86,14 @@ export default async function ClassPage({ params, searchParams }: PageProps) {
   const asLearner = viewer.persona === "learner";
 
   const student = asLearner ? await prisma.student.findUnique({ where: { userId: viewer.user.id }, select: { id: true } }) : null;
-  const [live, sheet, lessonRows, completions, tests, assignments] = await Promise.all([
+  const [live, sheet, lessonRows, completions, tests, assignments, ai] = await Promise.all([
     hasService(viewer, courseId, "live-sessions"),
     asLearner || !takesAttendance({ kind: "event", type: o.type, cancelled: o.cancelled }) ? null : getAttendanceSheet({ eventId, occurrenceStart: o.occurrenceStart }),
     listLessonsByCourseId(courseId),
     student ? listCompletionsForStudentInCourse(student.id, courseId) : [],
     listActiveTestsByCourseId(courseId),
     listActiveSubmissionsByCourseId(courseId),
+    asLearner ? null : aiHelpFor(viewer, courseId),
   ]);
 
   const done = new Set(completions.map((c) => c.lessonId));
@@ -114,6 +119,7 @@ export default async function ClassPage({ params, searchParams }: PageProps) {
     })),
   ].sort((a, b) => a.at.localeCompare(b.at));
 
+  const dayLabel = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", timeZone }).format(new Date(o.start));
   const whenLabel = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone }).format(new Date(o.start));
 
   return (
@@ -133,6 +139,7 @@ export default async function ClassPage({ params, searchParams }: PageProps) {
         lessons={lessons}
         lessonsHref={asLearner ? studentCourseRoutes.lessons(courseId) : courseRoutes.lessons(courseId)}
         due={due}
+        notes={ai?.pro ? <AiSessionNotes help={ai} sessionTitle={o.title} day={dayLabel} /> : null}
       />
     </PageFrame>
   );

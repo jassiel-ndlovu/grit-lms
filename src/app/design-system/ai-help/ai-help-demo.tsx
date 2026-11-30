@@ -18,6 +18,8 @@ import { AiComments } from "@/features/grades/components/term-reports/ai-comment
 import { CommentBox } from "@/features/grades/components/term-reports/comment-box";
 import { AiDocumentDialog, type DraftSaver } from "@/features/lessons/components/ai-document-dialog";
 import { AiTidy } from "@/features/lessons/components/ai-tidy";
+import { AiDiagram } from "@/features/lessons/components/ai-diagram";
+import { AiSessionNotes } from "@/features/events/components/ai-notes";
 
 const HELP = { courseId: "sample", pro: true, credits: true };
 const LESSONS = [
@@ -197,6 +199,36 @@ export function AiHelpDemo() {
         }
       />
 
+      <PageSection id="notes" title="Notes from a class" description="On the class page, for tutors on Pro. The transcript is filled in here.">
+        <div className="flex flex-wrap gap-3">
+          <AiSessionNotes
+            help={HELP}
+            sessionTitle="Quadratics: completing the square"
+            day="25 November"
+            defaultTranscript={TRANSCRIPT}
+            loadLeft={async () => ({ NOTES: left("NOTES") })}
+            runWith={() => wait({ runId: "r", notes: NOTES, allowance: left("NOTES") })}
+            addWith={() => wait(undefined)}
+          />
+        </div>
+      </PageSection>
+
+      <PageSection id="diagram" title="A diagram" description="In the lesson editor, beside tidying. Nothing is uploaded here.">
+        <RichEditor
+          label="Sample lesson with a diagram"
+          fallbackMarkdown={"## Pythagoras\n\nPut the cursor where the diagram goes."}
+          tools={(editor) => (
+            <AiDiagram
+              editor={editor}
+              help={HELP}
+              loadLeft={async () => ({ DIAGRAM: left("DIAGRAM") })}
+              runWith={() => wait({ runId: "r", title: "Right-angled triangle with sides \\(a\\), \\(b\\) and \\(c\\)", altText: "A right-angled triangle. The legs are labelled a = 3 and b = 4, the hypotenuse c = 5, with the right angle marked.", svg: TRIANGLE, allowance: left("DIAGRAM") })}
+              uploadWith={async (_, file) => wait(URL.createObjectURL(file), 300)}
+            />
+          )}
+        />
+      </PageSection>
+
       <PageSection id="states" title="Waiting, and when it doesn't work">
         <AiWorking feature="LESSONS" />
         <AiError>You&apos;ve used this month&apos;s 10 question batches on Plus. Pro includes many more, or wait until the 1st.</AiError>
@@ -209,6 +241,30 @@ export function AiHelpDemo() {
 }
 
 type SampleResult = Awaited<ReturnType<NonNullable<React.ComponentProps<typeof AiDocumentDialog>["runWith"]>>>;
+
+const TRANSCRIPT = [
+  "WEBVTT",
+  "",
+  "00:00:05.000 --> 00:00:12.000",
+  "<v Tutor>Today we're completing the square, so we can find the turning point of a parabola.",
+  "",
+  "00:00:13.000 --> 00:00:25.000",
+  "<v Student>Do we always halve the middle number?",
+  "",
+  "00:00:26.000 --> 00:00:40.000",
+  "<v Tutor>Yes, halve the coefficient of x and square it. For x squared plus 6x, that's 3 squared, which is 9. For homework, do exercise 4.2, questions 1 to 6.",
+].join("\n");
+
+const NOTES = {
+  summary: "The class learnt to complete the square and used it to find the turning point of a parabola. Most of the time went on worked examples.",
+  keyPoints: ["Halve the coefficient of \\(x\\) and square it", "\\(x^2 + 6x = (x + 3)^2 - 9\\)", "The turning point of \\(y = (x - p)^2 + q\\) is \\((p, q)\\)"],
+  questions: [{ question: "Do we always halve the middle number?", answer: "Yes: halve the coefficient of \\(x\\), then square it.\nFor \\(x^2 + 6x\\) that's \\(3^2 = 9\\)." }],
+  homework: ["Exercise 4.2, questions 1 to 6"],
+  followUps: ["Send the worked example for \\(x^2 - 5x\\), which ran out of time", "Check who hasn't started exercise 4.1"],
+  studentRecap: "Well done today! You learnt to complete the square and use it to find a parabola's turning point.\nKeep the steps in mind: halve, square, add and subtract.",
+};
+
+const TRIANGLE = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400"><title>Right-angled triangle</title><polygon points="120,320 480,320 120,80" fill="#e8f1fb" stroke="#1f2937" stroke-width="3"/><polyline points="120,290 150,290 150,320" fill="none" stroke="#1f2937" stroke-width="2"/><text x="300" y="352" font-size="22" text-anchor="middle" fill="#111827">b = 4</text><text x="90" y="205" font-size="22" text-anchor="end" fill="#111827">a = 3</text><text x="320" y="185" font-size="22" fill="#b42318">c = 5</text></svg>';
 
 function sampleDocument(input: { kind: "outline" | "lessons" }): Promise<SampleResult> {
   if (input.kind === "outline") {

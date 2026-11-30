@@ -3,6 +3,32 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
+## 2026-11-30 AI notes from a class, and diagrams, `revamp/b-ai-notes`
+
+No migration, no env vars. All in B's paths. Uses A's Draft 1.28 actions
+(`sessionNotesAction`, `diagramAction`); both are Pro only.
+
+Done:
+- **Notes** on the class page (`/dashboard/calendar/class/[eventId]`), for
+  staff who can edit the course: paste the transcript or choose the
+  meeting's .vtt, .srt or .txt file (read in the browser and sent as
+  `transcript`, so nothing is uploaded). The draft shows the summary, the
+  follow-ups (tutor only) and the lesson students would get: the recap,
+  what was covered, their questions, homework. "Add as a lesson" goes
+  through `createLessonsFromDraft` (end of the course, students told);
+  "Copy the recap" copies the recap and homework as plain text. The page
+  has `maxDuration = 180`.
+- **Diagrams** in the lesson editor, beside "Tidy or simplify": describe it,
+  Simple or Detailed, see it, edit the screen-reader description, and it
+  goes in where the cursor was, 480px wide. Uploaded only then, as an .svg
+  lesson attachment under `ai-diagrams`, with a white background added
+  (the AI draws dark on a clear background, unreadable in dark mode).
+- Pure parts in `events/lib/ai-notes.ts` and `lessons/lib/ai-diagram.ts`,
+  checked in `check-ai-drafts.ts`; samples on /design-system/ai-help.
+
+Not tested: with the real AI on Preview (needs a lesson added and an .svg
+uploaded, so the owner's OK).
+
 ## 2026-11-27 One attempt per test, `revamp/b-one-attempt`
 
 No migration, no env vars. All in B's paths.
