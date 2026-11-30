@@ -25,7 +25,9 @@ export const maxDuration = 120;
 
 export const metadata = { title: "New test" };
 
-export default async function NewTestPage() {
+export default async function NewTestPage({ searchParams }: { searchParams: Promise<{ paper?: string }> }) {
+  // "From a past paper" (contracts/past-papers.md).
+  const pastPaper = (await searchParams).paper === "1";
   const session = await auth();
   if (!session?.user) redirect("/");
   if (session.user.role !== "TUTOR") redirect("/dashboard");
@@ -61,9 +63,16 @@ export default async function NewTestPage() {
 
   return (
     <PageFrame type="editor" breadcrumb={[{ label: "Tests", href: "/dashboard/tutor-tests" }, { label: "New test" }]}>
-      <PageTitle title="New test" description="Save it as a draft while you work on it. When you publish it, the course's students get a notification and can take it." />
+      <PageTitle
+        title={pastPaper ? "New test from a past paper" : "New test"}
+        description={
+          pastPaper
+            ? "Upload the paper, then type the answer sheet. Students write beside the paper, timed, and you mark with the paper and memo beside their answers."
+            : "Save it as a draft while you work on it. When you publish it, the course's students get a notification and can take it."
+        }
+      />
 
-      <TestForm courses={courses.map((c) => ({ id: c.id, name: c.name, curriculum: { curriculum: c.curriculum, subject: c.subject, gradeLevel: c.gradeLevel }, questionBank: bank.has(c.id), ai: ai.get(c.id) ?? null }))} />
+      <TestForm courses={courses.map((c) => ({ id: c.id, name: c.name, curriculum: { curriculum: c.curriculum, subject: c.subject, gradeLevel: c.gradeLevel }, questionBank: bank.has(c.id), ai: ai.get(c.id) ?? null }))} pastPaper={pastPaper} />
     </PageFrame>
   );
 }

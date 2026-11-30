@@ -29,6 +29,7 @@ import { prisma } from "@/lib/db";
 import { tutorOf } from "@/features/courses/lib/tenancy-where";
 import { toFileAnswers, toFileUploadMemo } from "@/features/assessments/lib/file-answers";
 import { labelTree, normalizeScheme } from "@/lib/enum-labels";
+import { paperFiles } from "@/features/assessments/lib/answer-sheet";
 import { isManuallyMarked } from "@/features/assessments/lib/auto-grade";
 import { criterionBreakdown, readRubric } from "@/features/assessments/lib/rubric";
 import { questionStatusTone } from "@/features/assessments/lib/review-status";
@@ -303,6 +304,27 @@ export default async function TestReviewPage({ params }: PageProps) {
             </p>
           )}
         </TonePanel>
+      )}
+
+      {/* ───── A past paper's files, to read the answers against (contracts/past-papers.md) ───── */}
+      {test.paperFileUrls.length > 0 && (
+        <Card className="space-y-3 p-5">
+          <div>
+            <h2 className="font-display text-sm leading-tight text-foreground">The paper</h2>
+            <p className="text-muted-foreground text-xs">Your answers below are numbered as on the paper.</p>
+          </div>
+          <ul className="space-y-1">
+            {paperFiles(test.paperFileUrls).map((f) => (
+              <li key={f.url}>
+                <a href={f.url} target="_blank" rel="noreferrer" className="text-brand-terracotta inline-flex items-center gap-1 text-sm hover:underline">
+                  <FileText className="size-3" />
+                  {f.label}
+                  <ExternalLink className="size-3" />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </Card>
       )}
 
       {/* ───── Test memo (tutor's worked solutions) — only once graded ───── */}

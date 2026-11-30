@@ -119,6 +119,8 @@ export interface ParsedTestPayload {
   // Memo documents are blob URLs tied to the source deployment, so they
   // aren't carried through import/export.
   memoFileUrls: string[];
+  paperFileUrls: string[];
+  paperRightsConfirmed: boolean;
   questions: CreateTestQuestionTree[];
 }
 
@@ -198,6 +200,9 @@ export function parseTestJson(input: string | unknown): ParsedTestPayload {
     releaseAutoMarksToStudent: data.releaseAutoMarksToStudent,
     labelScheme: data.labelScheme,
     memoFileUrls: [],
+    // Files never come with an imported test.
+    paperFileUrls: [],
+    paperRightsConfirmed: false,
     questions,
   };
 }

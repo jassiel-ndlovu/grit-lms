@@ -224,6 +224,9 @@ export const CreateTestQuestionTreeSchema: z.ZodType<CreateTestQuestionTree> =
  * `isActive` is intentionally exposed so the form can save drafts without
  * triggering a TEST_CREATED notification fan-out.
  */
+/** The paper, an addendum, a formula sheet, a data sheet: a few PDFs at most. */
+export const PAPER_FILES_MAX = 5;
+
 export const CreateTestWithQuestionsSchema = z.object({
   title: NonEmptyString.max(200),
   description: z.string().max(5000).default(""),
@@ -236,6 +239,10 @@ export const CreateTestWithQuestionsSchema = z.object({
   releaseAutoMarksToStudent: z.boolean().default(false),
   /** Whole-test memo / worked solutions, shown to students after grading. */
   memoFileUrls: z.array(UrlSchema).max(20).default([]),
+  /** A past paper's files (contracts/past-papers.md); [] = an ordinary test. */
+  paperFileUrls: z.array(UrlSchema).max(PAPER_FILES_MAX).default([]),
+  /** The tutor ticked that they may use the paper. Required when a paper file is added. */
+  paperRightsConfirmed: z.boolean().default(false),
   /** enumitem-style label template per level; [] = default scheme. */
   labelScheme: z.array(z.string().max(120)).max(10).default([]),
   questions: z.array(CreateTestQuestionTreeSchema).default([]),
@@ -261,6 +268,8 @@ export const UpdateTestWithQuestionsSchema = z.object({
   isActive: z.boolean().optional(),
   releaseAutoMarksToStudent: z.boolean().optional(),
   memoFileUrls: z.array(UrlSchema).max(20).optional(),
+  paperFileUrls: z.array(UrlSchema).max(PAPER_FILES_MAX).optional(),
+  paperRightsConfirmed: z.boolean().optional(),
   labelScheme: z.array(z.string().max(120)).max(10).optional(),
   questions: z.array(CreateTestQuestionTreeSchema).optional(),
   /** false = save without the TEST_UPDATED fan-out. Default true. */

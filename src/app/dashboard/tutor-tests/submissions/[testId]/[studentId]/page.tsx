@@ -19,6 +19,8 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { StatusChip } from "@/components/shell/status-chip";
 import { PageFrame, PageMessage, PageTitle } from "@/components/shell/page-frame";
+import { PaperBeside } from "@/features/assessments/components/paper-beside";
+import { paperFiles } from "@/features/assessments/lib/answer-sheet";
 import type { Crumb } from "@/components/shell/page-header";
 import { EmptyState, Scene } from "@/components/ui/empty-state";
 import { PropertyList, PropertyRow } from "@/components/ui/property-list";
@@ -222,10 +224,31 @@ export default async function GradeStudentSubmissionPage({ params }: PageProps) 
     { label: student.fullName },
   ];
 
+  // A past paper: the paper and memo beside the answers (contracts/past-papers.md).
+  const paper = test.paperFileUrls.length ? paperFiles(test.paperFileUrls, test.memoFileUrls) : null;
+
+  const form = (
+    <GradingForm
+      submissionId={submission.id}
+      testId={test.id}
+      studentName={student.fullName}
+      questions={questions}
+      answers={answers}
+      existingQuestionGrades={existingQuestionGrades}
+      existingGrade={existingGrade}
+      labelScheme={test.labelScheme}
+      ai={suggestions ? { initial: suggestions } : null}
+      comments={comments}
+      drafts={ai?.pro ? { courseId: test.courseId, studentUserId: student.userId } : null}
+      next={after ? { href: href(after.studentId), name: after.student.fullName } : null}
+    />
+  );
+
   return (
     <GradingSessionProvider>
       <PageFrame
         type="record"
+        width={paper ? "full" : undefined}
         breadcrumb={crumbs}
         status={<StatusChip tone={chip.tone}>{chip.label}</StatusChip>}
         actions={
@@ -265,20 +288,13 @@ export default async function GradeStudentSubmissionPage({ params }: PageProps) 
           }
         />
 
-        <GradingForm
-          submissionId={submission.id}
-          testId={test.id}
-          studentName={student.fullName}
-          questions={questions}
-          answers={answers}
-          existingQuestionGrades={existingQuestionGrades}
-          existingGrade={existingGrade}
-          labelScheme={test.labelScheme}
-          ai={suggestions ? { initial: suggestions } : null}
-          comments={comments}
-          drafts={ai?.pro ? { courseId: test.courseId, studentUserId: student.userId } : null}
-          next={after ? { href: href(after.studentId), name: after.student.fullName } : null}
-        />
+        {paper ? (
+          <PaperBeside files={paper} under="headers" answersLabel="Marking">
+            {form}
+          </PaperBeside>
+        ) : (
+          form
+        )}
 
         <SubmissionAdminPanel
           submissionId={submission.id}

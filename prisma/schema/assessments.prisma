@@ -28,6 +28,11 @@ model Test {
   // uploaded by the tutor at authoring time. Students see them on the
   // review page once their attempt has been graded.
   memoFileUrls              String[]               @default([])
+  /// A past paper (contracts/past-papers.md): the question paper and any addendum, as PDFs. Empty = an ordinary test.
+  paperFileUrls             String[]               @default([])
+  /// Who confirmed they may use the paper with their students, and when.
+  paperRightsByUserId       String?
+  paperRightsAt             DateTime?
   // enumitem-style label template per question nesting level. Empty =
   // the default 1 / 1.a / 1.a.1 scheme. See src/lib/enum-labels.ts.
   labelScheme               String[]               @default([])

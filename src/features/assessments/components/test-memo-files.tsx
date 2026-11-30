@@ -33,11 +33,15 @@ export function TestMemoFiles({
   testId,
   value,
   onChange,
+  kind = "memo",
 }: {
   testId: string;
   value: string[];
   onChange: (urls: string[]) => void;
+  /** "paper": a past paper's PDFs (contracts/past-papers.md), under questions/paper/. */
+  kind?: "memo" | "paper";
 }) {
+  const paper = kind === "paper";
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = React.useState(false);
   const [dragOver, setDragOver] = React.useState(false);
@@ -48,11 +52,15 @@ export function TestMemoFiles({
     setUploading(true);
     const added: string[] = [];
     for (const file of files) {
+      if (paper && !/\.pdf$/i.test(file.name)) {
+        toast.error(`${file.name}: upload the paper as a PDF.`);
+        continue;
+      }
       const t = toast.loading(`Uploading ${file.name}…`);
       try {
         const { url } = await uploadFile({
           kind: BlobKind.TestQuestionImage,
-          pathname: testQuestionImagePath(testId, "memo", file.name),
+          pathname: testQuestionImagePath(testId, kind, file.name),
           file,
         });
         added.push(url);
@@ -92,7 +100,7 @@ export function TestMemoFiles({
                 variant="ghost"
                 size="icon"
                 className="text-muted-foreground hover:text-destructive size-7"
-                aria-label="Remove memo file"
+                aria-label={paper ? "Remove paper file" : "Remove memo file"}
                 onClick={() => onChange(value.filter((_, j) => j !== i))}
               >
                 <Trash2 className="size-3.5" />
@@ -107,7 +115,7 @@ export function TestMemoFiles({
         type="file"
         multiple
         className="hidden"
-        accept="application/pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,image/*"
+        accept={paper ? "application/pdf,.pdf" : "application/pdf,.doc,.docx,.xls,.xlsx,.txt,.csv,image/*"}
         onChange={(e) => {
           if (e.target.files) void add(e.target.files);
           e.target.value = "";
@@ -141,9 +149,15 @@ export function TestMemoFiles({
           <Upload className="text-brand-terracotta size-4" />
         )}
         <p className="text-muted-foreground text-xs">
-          {value.length > 0 ? "Add another memo document" : "Drop the memo here, or click to browse"}
+          {paper
+            ? value.length > 0
+              ? "Add an addendum, formula sheet or data sheet"
+              : "Drop the question paper here, or click to browse"
+            : value.length > 0
+              ? "Add another memo document"
+              : "Drop the memo here, or click to browse"}
         </p>
-        <p className="text-muted-foreground text-[11px]">PDF, Word, Excel, text or images · up to 25 MB</p>
+        <p className="text-muted-foreground text-[11px]">{paper ? "PDF" : "PDF, Word, Excel, text or images"} · up to 25 MB</p>
       </div>
     </div>
   );
