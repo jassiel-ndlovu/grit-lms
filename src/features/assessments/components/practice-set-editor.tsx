@@ -241,20 +241,18 @@ export function PracticeItems({
   );
 }
 
-export function DeletePracticeSetButton({ set, courseId }: { set: { id: string; title: string }; courseId: string }) {
-  const router = useRouter();
+export function DeletePracticeSetButton({ set }: { set: { id: string; title: string } }) {
   const [open, setOpen] = React.useState(false);
   const [pending, setPending] = React.useState(false);
 
   async function remove() {
     setPending(true);
     const r = await deletePracticeSet({ id: set.id }).catch(() => null);
-    if (!r?.data) {
+    // On success the action sends the page to the practice list itself.
+    if (r === null || r?.serverError || r?.validationErrors) {
       setPending(false);
       toast.error(r?.serverError ?? FAILED);
-      return;
     }
-    router.push(`/dashboard/manage-courses/${courseId}/practice`);
   }
 
   return (

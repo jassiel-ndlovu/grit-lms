@@ -53,7 +53,9 @@ pass(node.subQuestions?.[2].mathMode === "EQUIVALENT", "a maths question gets it
 pass(bankNodePoints(node) === 7, "points add up over the tree", `${bankNodePoints(node)}`);
 pass(bankNodeCount(node) === 4, "parts count the whole tree", `${bankNodeCount(node)}`);
 pass(JSON.stringify(bankNodeTopics(node)) === JSON.stringify([t1.code, t2.code]), "topics are gathered once, top first");
-pass(bankStem(node) === "Read the graph of f(x) = x^2 and answer both parts.", "the stem drops images and markup", bankStem(node));
+pass(bankStem(node) === "Read the graph of f(x) = x² and answer both parts.", "the stem drops images and markup", bankStem(node));
+pass(bankStem({ ...node, question: "Simplify $2^3 \\times 2^4$." }) === "Simplify 2³ × 2⁴.", "maths in the stem reads as plain characters", bankStem({ ...node, question: "Simplify $2^3 \\times 2^4$." }));
+pass(bankStem({ ...node, question: "Find \\(\\frac{1}{2}\\) of R50." }) === "Find 1/2 of R50.", "fractions and \\( \\) maths read plainly too");
 pass(bankStem({ ...node, question: "" }) === "Which is the turning point?", "an empty stem falls back to the first part");
 pass(bankStem({ ...node, question: "x".repeat(500) }).length === 200, "long stems are cut to 200 characters");
 

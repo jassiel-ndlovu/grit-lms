@@ -92,7 +92,8 @@ function toListItem(r: BankRow): BankListItem {
   const data = readBankNode(r.data);
   return {
     id: r.id,
-    stem: r.stem,
+    // From the tree, so stems saved before maths read plainly still do.
+    stem: (data && bankStem(data)) || r.stem,
     type: r.type,
     points: r.points,
     parts: data ? bankNodeCount(data) : 1,
