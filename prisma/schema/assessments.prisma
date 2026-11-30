@@ -35,6 +35,7 @@ model Test {
   course                    Course                 @relation(fields: [courseId], references: [id])
   questions                 TestQuestion[]
   submissions               TestSubmission[]
+  leaderboards              Leaderboard[]
 }
 
 model TestQuestion {
@@ -435,4 +436,91 @@ model ReportOverallComment {
 
   @@id([termId, learnerId])
   @@index([learnerId])
+}
+
+/// What a leaderboard ranks (contracts/leaderboards.md).
+enum LeaderboardScore {
+  /// Practice questions answered; ties by days practised.
+  PRACTICE
+  /// Assignments and tests handed in; ties by on-time hand-ins.
+  TASKS
+  /// One test's marks, then time taken: a competition.
+  TEST
+  /// Points tutors give, each with a reason.
+  POINTS
+}
+
+/// When a leaderboard counts. WEEK and MONTH start again by themselves.
+enum LeaderboardPeriod {
+  WEEK
+  MONTH
+  DATES
+  ALL
+}
+
+/// A board a tutor or the organisation sets up (contracts/leaderboards.md).
+/// Ranks are worked out when it's read, never stored.
+model Leaderboard {
+  id              String              @id @default(cuid())
+  workspaceId     String
+  title           String
+  score           LeaderboardScore
+  period          LeaderboardPeriod
+  /// DATES only: the first instant counted, and the instant after the last.
+  startsAt        DateTime?
+  endsAt          DateTime?
+  /// TEST only.
+  testId          String?
+  /// Full names instead of "Thandi M.".
+  fullNames       Boolean             @default(false)
+  createdByUserId String
+  archivedAt      DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  test            Test?               @relation(fields: [testId], references: [id], onDelete: Cascade)
+  courses         LeaderboardCourse[]
+  points          LeaderboardPoints[]
+
+  @@index([workspaceId])
+  @@index([testId])
+}
+
+/// The courses whose students are on a board.
+model LeaderboardCourse {
+  leaderboardId String
+  courseId      String
+  leaderboard   Leaderboard @relation(fields: [leaderboardId], references: [id], onDelete: Cascade)
+  course        Course      @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@id([leaderboardId, courseId])
+  @@index([courseId])
+}
+
+/// Points a tutor gives on a POINTS board. No foreign key to Student:
+/// account deletion removes these (users/deletion.ts), as with PracticeReview.
+model LeaderboardPoints {
+  id            String      @id @default(cuid())
+  leaderboardId String
+  studentId     String
+  points        Int
+  reason        String
+  givenByUserId String
+  createdAt     DateTime    @default(now())
+  leaderboard   Leaderboard @relation(fields: [leaderboardId], references: [id], onDelete: Cascade)
+
+  @@index([leaderboardId])
+  @@index([studentId])
+}
+
+/// Practice answers per student, course and day (the workspace's day), for
+/// effort boards. Written with each practice answer.
+model PracticeDay {
+  studentId String
+  courseId  String
+  day       DateTime @db.Date
+  answered  Int      @default(0)
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, courseId, day])
+  @@index([courseId, day])
 }

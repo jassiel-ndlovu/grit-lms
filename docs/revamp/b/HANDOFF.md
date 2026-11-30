@@ -3,6 +3,33 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
+## 2026-12-01 Leaderboards, `revamp/b-leaderboards`
+
+**Migration 46** (adds 2 enums and 4 tables, nothing changed or dropped).
+Production needs `migrate deploy` by hand after the deploy. No env vars,
+no new packages. Contract: `contracts/leaderboards.md` Draft 1.
+
+Done:
+- Boards a tutor (their courses) or an owner or admin (any courses) sets
+  up, with one of four scores: practice effort, tasks done, a test
+  competition, or points a tutor gives with a reason. Periods: this week,
+  this month (both start again by themselves; last period's top three
+  stay), set dates, all time, in the workspace's time zone.
+- Students see the top ten and their own place, names as "Thandi M."
+  unless the board shows full names. Tutors see everyone. A test board
+  shows students only marks released to them. The page refreshes every
+  15 seconds while a competition's test is open, every minute otherwise.
+- `PracticeDay` is written on every practice answer from now on, so the
+  practice score starts counting from this deploy.
+- Ranking rules are pure (`lib/leaderboards.ts`), checked in
+  `check-leaderboards.ts` (time zones, daylight saving, ties, names).
+
+Hidden: the service is still "later", so the pages 404 and the nav links
+don't show until A moves `leaderboards` to "v1". Asked A on #216, along
+with deleting and exporting `PracticeDay` and `LeaderboardPoints`.
+
+Not done: parents seeing their child's place.
+
 ## 2026-11-30 QTI and Common Cartridge tests, `revamp/b-qti-import`
 
 No migration, no env vars, no new packages. All in B's paths.

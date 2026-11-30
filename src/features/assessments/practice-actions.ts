@@ -14,12 +14,14 @@ import { z } from "zod";
 import { getCourseScope } from "@/features/courses/course-access";
 import { managesCourse } from "@/features/courses/lib/course-access";
 import { enrolledStudent, courseAccessSelect } from "@/features/courses/lib/tenancy-where";
+import { DEFAULT_TIME_ZONE } from "@/lib/datetime";
 import { prisma } from "@/lib/db";
 import { studentActionClient, tutorActionClient } from "@/lib/safe-action";
 import { UserError } from "@/lib/user-error";
 
 import { checkMaths } from "./lib/maths-check";
 import { canPractise, markPractice, nextReview, practiceKeys, withSelfMark } from "./lib/practice";
+import { dayKey } from "./lib/leaderboards";
 import { readBankNode } from "./lib/question-bank";
 import { hasPractice } from "./practice-queries";
 
@@ -168,7 +170,7 @@ export const answerPractice = studentActionClient
     if (!student) throw new UserError("No student profile found for this account");
     const item = await prisma.practiceItem.findFirst({
       where: { id: parsedInput.itemId, set: { isPublished: true, course: enrolledStudent(student.id) } },
-      select: { id: true, data: true, set: { select: { courseId: true } } },
+      select: { id: true, data: true, set: { select: { courseId: true, course: { select: { workspace: { select: { timezone: true } } } } } } },
     });
     const node = item ? readBankNode(item.data) : null;
     if (!item || !node) throw new UserError("This question is no longer in the practice set");
@@ -192,6 +194,13 @@ export const answerPractice = studentActionClient
         itemId: item.id, studentId: student.id, ...next, lastAnsweredAt: now, lastShare: mark.share, answered: 1, correct: right,
       },
       update: { ...next, lastAnsweredAt: now, lastShare: mark.share, answered: { increment: 1 }, correct: { increment: right } },
+    });
+    // Effort leaderboards count answers per day, in the workspace's time zone.
+    const day = dayKey(now, item.set.course.workspace?.timezone ?? DEFAULT_TIME_ZONE);
+    await prisma.practiceDay.upsert({
+      where: { studentId_courseId_day: { studentId: student.id, courseId: item.set.courseId, day } },
+      create: { studentId: student.id, courseId: item.set.courseId, day, answered: 1 },
+      update: { answered: { increment: 1 } },
     });
     return { ...mark, keys, saved: true as const, dueAt: next.dueAt.toISOString() };
   });

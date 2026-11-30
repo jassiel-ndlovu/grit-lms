@@ -13,6 +13,7 @@
 
 import { staffScope, type Permission, type Persona, type Viewer, type ViewerWorkspace } from "@/lib/viewer-core";
 import { assignmentRoutes } from "@/features/assignments/routes";
+import { SERVICES } from "@/features/billing/catalogue";
 
 export type NavIcon =
   | "home" | "book" | "calendar" | "test" | "assignment" | "grades"
@@ -67,6 +68,8 @@ const PAY_FEES: NavLink = { label: "Fees", href: "/dashboard/fees", icon: "fees"
 const FIND_COURSES: NavLink = { label: "Find courses", href: "/dashboard/courses/browse", icon: "book", keywords: ["browse", "join", "enrol", "catalogue"] };
 /** A student's or parent's referral link (viewer.md Draft 1.16). */
 const REFER: NavLink = { label: "Refer a friend", href: "/dashboard/referrals", icon: "users", keywords: ["referral", "invite", "share", "link"] };
+/** Hidden until the leaderboards service leaves "later" (contracts/leaderboards.md). */
+const LEADERBOARDS: NavLink[] = SERVICES.leaderboards.status === "v1" ? [{ label: "Leaderboards", href: "/dashboard/leaderboards", icon: "analytics", keywords: ["competition", "ranking", "effort", "points"] }] : [];
 const INBOX: NavLink ={ label: "Notifications", href: "/dashboard/notifications", icon: "inbox", keywords: ["inbox", "updates"] };
 
 const BY_PERSONA: Record<Persona, NavSection[]> = {
@@ -82,6 +85,7 @@ const BY_PERSONA: Record<Persona, NavSection[]> = {
         { label: "Tests", href: "/dashboard/tests", icon: "test", keywords: ["quiz", "assessment"] },
         { label: "Assignments", href: assignmentRoutes.index, icon: "assignment", keywords: ["submissions", "tasks"] },
         { label: "Grades", href: "/dashboard/grades", icon: "grades", keywords: ["marks", "results"], requires: "grades.view" },
+        ...LEADERBOARDS,
       ],
     },
     { label: "Account", items: [PAY_FEES, REFER] },
@@ -99,6 +103,7 @@ const BY_PERSONA: Record<Persona, NavSection[]> = {
         { label: "Assignments", href: assignmentRoutes.index, icon: "assignment", keywords: ["submissions", "marking"], requires: "courses.edit" },
         { label: "Gradebook", href: "/dashboard/gradebook", icon: "gradebook", keywords: ["marks", "weights"], requires: "grades.view" },
         { label: "Analytics", href: "/dashboard/analytics", icon: "analytics", keywords: ["performance"], requires: "courses.edit" },
+        ...LEADERBOARDS.map((l) => ({ ...l, requires: "courses.edit" as const })),
       ],
     },
     {
