@@ -13,6 +13,7 @@ import { enrolledStudent } from "@/features/courses/lib/tenancy-where";
 import { prisma } from "@/lib/db";
 import { getViewer } from "@/lib/viewer";
 
+import { practiceEvidence, testEvidence, topicStrengths, weakTopics } from "./lib/adaptive-practice";
 import { summarise, type PracticeSummary } from "./lib/practice";
 
 /** Practice sets draw on the bank, so they share its Plus service. */
@@ -130,4 +131,57 @@ export async function practiceForChild(childUserId: string, now: Date) {
     const items = c.practiceSets.flatMap((s) => s.items);
     return { id: c.id, name: c.name, summary: summarise(items, items.flatMap((i) => i.reviews), now) };
   });
+}
+
+/**
+ * Adaptive practice for one student on a course (contracts/practice.md,
+ * Draft 2): their weakest topics, and every published question with their
+ * progress on it. Evidence is their practice answers and their released
+ * test marks only.
+ */
+export async function practiceFocusForStudent(courseId: string, studentId: string) {
+  const [sets, grades] = await Promise.all([
+    prisma.practiceSet.findMany({
+      where: { courseId, isPublished: true, items: { some: {} } },
+      orderBy: { createdAt: "asc" },
+      select: {
+        items: {
+          orderBy: [{ order: "asc" }, { createdAt: "asc" }],
+          select: { id: true, order: true, topics: true, data: true, bankQuestionId: true, reviews: { where: { studentId }, select: { ...reviewSelect, lastShare: true } } },
+        },
+      },
+    }),
+    prisma.questionGrade.findMany({
+      where: {
+        questionId: { not: null },
+        outOf: { gt: 0 },
+        testSubmission: {
+          is: { studentId, test: { is: { courseId } }, OR: [{ status: "GRADED" }, { test: { is: { releaseAutoMarksToStudent: true } } }] },
+        },
+      },
+      select: { questionId: true, score: true, outOf: true },
+      take: 2000,
+    }),
+  ]);
+  const questionIds = [...new Set(grades.map((g) => g.questionId!))];
+  const questions = questionIds.length
+    ? await prisma.testQuestion.findMany({
+        where: { id: { in: questionIds } },
+        select: { id: true, topics: true, parent: { select: { topics: true, parent: { select: { topics: true } } } } },
+      })
+    : [];
+  const topicsOf = new Map(
+    questions.map((q) => [q.id, { topics: q.topics, parentTopics: q.parent?.topics.length ? q.parent.topics : (q.parent?.parent?.topics ?? []) }]),
+  );
+
+  const items = sets.flatMap((s, setOrder) => s.items.map((i) => ({ ...i, setOrder, key: i.bankQuestionId })));
+  const reviews = items.flatMap((i) => i.reviews);
+  const evidence = [
+    ...practiceEvidence(items, reviews),
+    ...testEvidence(grades.flatMap((g) => {
+      const t = topicsOf.get(g.questionId!);
+      return t ? [{ score: g.score, outOf: g.outOf, ...t }] : [];
+    })),
+  ];
+  return { items, reviews, weak: weakTopics(topicStrengths(evidence)) };
 }

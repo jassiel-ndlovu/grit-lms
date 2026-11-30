@@ -5,12 +5,16 @@
 
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Target } from "lucide-react";
 
 import { PageMessage, PageTitle } from "@/components/shell/page-frame";
 import { StatusChip } from "@/components/shell/status-chip";
+import { Button } from "@/components/ui/button";
 import { EmptyState, Scene } from "@/components/ui/empty-state";
-import { hasPractice, listPracticeForStudent } from "@/features/assessments/practice-queries";
+import { TonePanel } from "@/components/ui/nexus";
+import { buildFocusQueue, strengthWord } from "@/features/assessments/lib/adaptive-practice";
+import { hasPractice, listPracticeForStudent, practiceFocusForStudent } from "@/features/assessments/practice-queries";
+import { topicByCode } from "@/features/courses/lib/curriculum";
 import { StudentCourseFrame, studentCourseRoutes } from "@/features/courses/components/student-course-frame";
 import { enrolledStudent } from "@/features/courses/lib/tenancy-where";
 import { auth } from "@/lib/auth";
@@ -40,7 +44,10 @@ export default async function StudentPracticePage({ params }: { params: Promise<
     select: { id: true, name: true },
   });
   if (!course || !(await hasPractice(course.id))) notFound();
-  const sets = await listPracticeForStudent(course.id, student.id, new Date());
+  const now = new Date();
+  const [sets, focus] = await Promise.all([listPracticeForStudent(course.id, student.id, now), practiceFocusForStudent(course.id, student.id)]);
+  // Only offered when there's something to practise on those topics today.
+  const focusCount = buildFocusQueue(focus.items, focus.reviews, focus.weak, now).length;
 
   return (
     <StudentCourseFrame course={course} page="Practice">
@@ -56,6 +63,31 @@ export default async function StudentPracticePage({ params }: { params: Promise<
           description="When your tutor adds practice questions, they show here."
         />
       ) : (
+        <>
+        {focusCount > 0 ? (
+          <TonePanel as="section" tone="accent" aria-labelledby="weak-spots" className="mb-4 space-y-3">
+            <div className="flex items-start gap-3">
+              <Target aria-hidden className="text-muted-foreground mt-0.5 size-5 shrink-0" />
+              <div className="min-w-0 space-y-1">
+                <h2 id="weak-spots" className="text-foreground text-sm font-medium">Your weak spots</h2>
+                <p className="text-muted-foreground text-xs">From your practice and your marked tests. A short session on these helps most.</p>
+              </div>
+            </div>
+            <ul className="space-y-1 text-sm">
+              {focus.weak.map((w) => (
+                <li key={w.topic} className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span className="text-foreground min-w-0">{topicByCode(w.topic)?.title ?? w.topic}</span>
+                  <span className="text-muted-foreground text-xs">{strengthWord(w)}</span>
+                </li>
+              ))}
+            </ul>
+            <Button asChild size="sm">
+              <Link href={`${studentCourseRoutes.practice(course.id)}/focus`}>
+                Practise these ({focusCount} {focusCount === 1 ? "question" : "questions"})
+              </Link>
+            </Button>
+          </TonePanel>
+        ) : null}
         <ul className="divide-border border-border divide-y border-y">
           {sets.map(({ id, title, description, summary: s }) => {
             const ready = s.due + s.fresh;
@@ -83,6 +115,7 @@ export default async function StudentPracticePage({ params }: { params: Promise<
             );
           })}
         </ul>
+        </>
       )}
     </StudentCourseFrame>
   );
