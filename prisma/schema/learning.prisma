@@ -16,6 +16,8 @@ model Course {
   tests              Test[]
   timeAccommodations TimeAccommodation[]
   practiceSets       PracticeSet[]
+  practiceDays       PracticeDay[]
+  leaderboards       LeaderboardCourse[]
   reportComments     ReportCourseComment[]
   // enumitem-style label template per lesson nesting level, e.g.
   // ["\arabic*", "\arabic{enumi}.\arabic*"]. Empty = the default
