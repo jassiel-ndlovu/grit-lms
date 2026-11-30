@@ -25,6 +25,8 @@ import {
   studentCanAccessTest,
 } from "@/features/assessments/queries";
 import { TestRunner } from "@/features/assessments/components/test-runner";
+import { PaperBeside } from "@/features/assessments/components/paper-beside";
+import { paperFiles } from "@/features/assessments/lib/answer-sheet";
 import { buildRunnerTree } from "@/features/assessments/lib/question-tree";
 
 interface PageProps {
@@ -91,26 +93,33 @@ export default async function TestRunnerPage({ params }: PageProps) {
   // The legacy shell keeps its own sticky header (h-14, lg:h-20) above it.
   const stickyTop = isRevampUi() ? BELOW_RUNNER_STRIP_TOP_CLASS : "top-14 lg:top-20";
 
+  const paper = test.paperFileUrls.length ? paperFiles(test.paperFileUrls) : null;
+  const runner = (
+    <TestRunner
+      testId={test.id}
+      submissionId={submission.id}
+      title={test.title}
+      questions={treeQuestions}
+      initialAnswers={initialAnswers}
+      timeLimit={test.timeLimit}
+      labelScheme={test.labelScheme}
+      startedAt={submission.startedAt}
+      dueDate={test.dueDate}
+      exitHref={`/dashboard/courses/${test.courseId}`}
+      stickyTop={stickyTop}
+      extraTimePercent={submission.extraTimePercent}
+      noTimeLimit={submission.noTimeLimit}
+    />
+  );
+
   return (
     <PageFrame
       type="runner"
+      width={paper ? "full" : undefined}
       breadcrumb={[{ label: test.course?.name ?? "Course", href: `/dashboard/courses/${test.courseId}` }, { label: test.title }]}
     >
-      <TestRunner
-        testId={test.id}
-        submissionId={submission.id}
-        title={test.title}
-        questions={treeQuestions}
-        initialAnswers={initialAnswers}
-        timeLimit={test.timeLimit}
-        labelScheme={test.labelScheme}
-        startedAt={submission.startedAt}
-        dueDate={test.dueDate}
-        exitHref={`/dashboard/courses/${test.courseId}`}
-        stickyTop={stickyTop}
-        extraTimePercent={submission.extraTimePercent}
-        noTimeLimit={submission.noTimeLimit}
-      />
+      {/* A past paper sits beside its answers (contracts/past-papers.md). */}
+      {paper ? <PaperBeside files={paper}>{runner}</PaperBeside> : runner}
     </PageFrame>
   );
 }

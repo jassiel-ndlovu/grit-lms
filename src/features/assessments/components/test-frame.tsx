@@ -15,7 +15,7 @@ import { RibbonNav } from "@/components/shell/ribbon";
 import { StatusChip } from "@/components/shell/status-chip";
 import { hasService } from "@/features/billing/services";
 import { courseRoutes } from "@/features/courses/components/course-frame";
-import type { PageType } from "@/lib/ui-layout";
+import type { FrameWidth, PageType } from "@/lib/ui-layout";
 import { getViewer } from "@/lib/viewer";
 
 export const testRoutes = {
@@ -42,6 +42,7 @@ export async function TestFrame({
   view,
   actions,
   type = "record",
+  width,
   children,
 }: {
   test: { id: string; title: string; isActive: boolean | null; courseId: string; course: { name: string } };
@@ -51,6 +52,8 @@ export async function TestFrame({
   view?: TestView;
   actions?: React.ReactNode;
   type?: PageType;
+  /** "full" for a past paper beside its answers. */
+  width?: FrameWidth;
   children: React.ReactNode;
 }) {
   const analysis = await hasItemAnalysis(test.courseId);
@@ -65,6 +68,7 @@ export async function TestFrame({
   return (
     <PageFrame
       type={type}
+      width={width}
       breadcrumb={crumbs}
       status={<StatusChip tone={test.isActive ? "success" : "neutral"}>{test.isActive ? "Published" : "Draft"}</StatusChip>}
       actions={actions}

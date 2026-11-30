@@ -9,7 +9,7 @@
 
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Plus } from "lucide-react";
+import { FileText, Plus } from "lucide-react";
 import { EmptyState, Scene } from "@/components/ui/empty-state";
 import { PageFrame, PageTitle } from "@/components/shell/page-frame";
 import { StatusChip } from "@/components/shell/status-chip";
@@ -61,6 +61,13 @@ export default async function TutorTestsPage() {
         <>
           <WriteGuard label="Import a test file">
             <ImportTestDialog courses={courses.map((c) => ({ id: c.id, name: c.name }))} />
+          </WriteGuard>
+          <WriteGuard label="From a past paper">
+            <Button asChild variant="outline" size="sm">
+              <Link href={`${testRoutes.create}?paper=1`}>
+                <FileText className="size-4" /> From a past paper
+              </Link>
+            </Button>
           </WriteGuard>
           <WriteGuard label="New test" variant="brand">
             <Button asChild variant="brand" size="sm">

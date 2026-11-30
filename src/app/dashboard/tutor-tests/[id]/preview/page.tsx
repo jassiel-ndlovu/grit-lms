@@ -25,6 +25,8 @@ import {
   getTestDetailById,
   testBelongsToTutor,
 } from "@/features/assessments/queries";
+import { PaperBeside } from "@/features/assessments/components/paper-beside";
+import { paperFiles } from "@/features/assessments/lib/answer-sheet";
 import { TestRunner } from "@/features/assessments/components/test-runner";
 import { buildRunnerTree } from "@/features/assessments/lib/question-tree";
 import { seedAnswersFromKeys } from "@/features/assessments/lib/answer-key";
@@ -76,29 +78,36 @@ export default async function PreviewTestPage({ params }: PageProps) {
   const keyed = Object.keys(initialAnswers).length;
   const answerable = test.questions.filter((q) => q.type !== "NONE").length;
 
+  // A past paper shows beside the answers, as students see it.
+  const paper = test.paperFileUrls.length ? paperFiles(test.paperFileUrls) : null;
+  const runner = (
+      <TestRunner
+      mode="preview"
+      testId={test.id}
+      title={test.title}
+      questions={questions}
+      initialAnswers={initialAnswers}
+      timeLimit={test.timeLimit}
+      labelScheme={test.labelScheme}
+      // No attempt exists, so anchor the countdown at page load. It's
+      // there to show the tutor how much time students get; it never
+      // submits anything.
+      startedAt={new Date()}
+    />
+  );
+
   return (
     <TestFrame
       test={test}
       page="Preview"
+      width={paper ? "full" : undefined}
       actions={
         <span className="text-muted-foreground text-xs tabular-nums">
           {keyed} of {answerable} answered
         </span>
       }
     >
-      <TestRunner
-        mode="preview"
-        testId={test.id}
-        title={test.title}
-        questions={questions}
-        initialAnswers={initialAnswers}
-        timeLimit={test.timeLimit}
-        labelScheme={test.labelScheme}
-        // No attempt exists, so anchor the countdown at page load. It's
-        // there to show the tutor how much time students get; it never
-        // submits anything.
-        startedAt={new Date()}
-      />
+      {paper ? <PaperBeside files={paper} under="headers">{runner}</PaperBeside> : runner}
     </TestFrame>
   );
 }

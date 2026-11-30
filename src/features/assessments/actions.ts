@@ -259,6 +259,32 @@ async function assertMathsAllowed(courseId: string, nodes: CreateTestQuestionTre
   }
 }
 
+/**
+ * A past paper's files (contracts/past-papers.md). Adding a paper needs the
+ * tutor's tick that they may use it; Nexa keeps who ticked it and when.
+ * Removing every paper file makes it an ordinary test again.
+ */
+function paperData(
+  urls: string[],
+  confirmed: boolean | undefined,
+  existing: { paperFileUrls: string[]; paperRightsByUserId: string | null; paperRightsAt: Date | null } | null,
+  userId: string,
+) {
+  const files = [...new Set(urls)];
+  if (files.some((u) => !/\.pdf(\?|$)/i.test(new URL(u).pathname))) {
+    throw new UserError("Upload the paper as a PDF.");
+  }
+  if (!files.length) return { paperFileUrls: [], paperRightsByUserId: null, paperRightsAt: null };
+  const added = files.filter((u) => !existing?.paperFileUrls.includes(u));
+  if (!added.length && existing?.paperRightsAt) {
+    return { paperFileUrls: files, paperRightsByUserId: existing.paperRightsByUserId, paperRightsAt: existing.paperRightsAt };
+  }
+  if (!confirmed) {
+    throw new UserError("Tick that you may use this paper with your students before you save it.");
+  }
+  return { paperFileUrls: files, paperRightsByUserId: userId, paperRightsAt: new Date() };
+}
+
 export const createTest = tutorActionClient
   .schema(CreateTestWithQuestionsSchema)
   .action(async ({ parsedInput, ctx }) => {
@@ -289,6 +315,7 @@ export const createTest = tutorActionClient
           ...({ releaseAutoMarksToStudent: parsedInput.releaseAutoMarksToStudent } as Record<string, unknown>),
           memoFileUrls: parsedInput.memoFileUrls,
           labelScheme: parsedInput.labelScheme,
+          ...paperData(parsedInput.paperFileUrls, parsedInput.paperRightsConfirmed, null, ctx.session.user.id),
         },
         select: { id: true, title: true, courseId: true, isActive: true },
       });
@@ -363,6 +390,9 @@ export const updateTest = tutorActionClient
     }
     if (parsedInput.memoFileUrls !== undefined) data.memoFileUrls = parsedInput.memoFileUrls;
     if (parsedInput.labelScheme !== undefined) data.labelScheme = parsedInput.labelScheme;
+    if (parsedInput.paperFileUrls !== undefined) {
+      Object.assign(data, paperData(parsedInput.paperFileUrls, parsedInput.paperRightsConfirmed, existing, ctx.session.user.id));
+    }
 
     const updated = await prisma.$transaction(async (tx) => {
       if (parsedInput.baseFingerprint) {

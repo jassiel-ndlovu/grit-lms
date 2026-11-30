@@ -155,6 +155,8 @@ export default async function EditTestPage({ params }: PageProps) {
           releaseAutoMarksToStudent: (test as any).releaseAutoMarksToStudent ?? false,
           preTestInstructions: test.preTestInstructions,
           memoFileUrls: test.memoFileUrls,
+          paperFileUrls: test.paperFileUrls,
+          paperRightsConfirmed: Boolean(test.paperRightsAt),
           labelScheme: test.labelScheme,
           questions: editorQuestions,
           baseFingerprint: baseFingerprint ?? undefined,

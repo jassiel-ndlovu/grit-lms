@@ -40,6 +40,7 @@ import {
 import { useLocalDraft } from "@/lib/use-local-draft";
 import {
   isDefaultScheme,
+  LABEL_PRESETS,
   labelTree,
   normalizeScheme,
   type LabelScheme,
@@ -62,6 +63,7 @@ import {
   type EditorQuestion,
 } from "./test-question-editor";
 import { TestMemoFiles } from "./test-memo-files";
+import { AnswerSheetDialog } from "./answer-sheet-dialog";
 import { QuestionBankDialog } from "./question-bank-dialog";
 import { GenerateFromBankDialog } from "./generate-from-bank-dialog";
 import { AiQuestionsDialog } from "./ai-questions-dialog";
@@ -97,6 +99,10 @@ export interface TestFormProps {
     releaseAutoMarksToStudent: boolean;
     preTestInstructions: string | null;
     memoFileUrls?: string[];
+    /** A past paper's files (contracts/past-papers.md). */
+    paperFileUrls?: string[];
+    /** The tutor already confirmed they may use the paper. */
+    paperRightsConfirmed?: boolean;
     labelScheme?: string[];
     questions: EditorQuestion[];
     /** Edit mode: fingerprint of the test as loaded, so a stale tab can't
@@ -105,7 +111,12 @@ export interface TestFormProps {
   };
   /** Settings saved on their own, shown under the auto-marks toggle (the AI-marking switch). */
   extraSettings?: React.ReactNode;
+  /** New test "From a past paper": the paper section leads, numbered 1, 1.1, 1.1.1. */
+  pastPaper?: boolean;
 }
+
+/** Past papers are numbered 1, 1.1, 1.1.1, as on the paper (contracts/past-papers.md). */
+const DECIMAL_SCHEME: LabelScheme = LABEL_PRESETS.find((p) => p.id === "decimal")?.scheme ?? [];
 
 function splitDate(d: Date): { date: string; time: string } {
   const yyyy = d.getFullYear();
@@ -158,6 +169,7 @@ interface TestDraft {
   instructions: string;
   releaseAutoMarks: boolean;
   memoFileUrls: string[];
+  paperFileUrls?: string[];
   labelScheme: LabelScheme;
   questions: EditorQuestion[];
 }
@@ -208,7 +220,7 @@ function sumPoints(qs: EditorQuestion[]): number {
   return n;
 }
 
-export function TestForm({ courses, defaultValues, extraSettings }: TestFormProps) {
+export function TestForm({ courses, defaultValues, extraSettings, pastPaper = false }: TestFormProps) {
   const router = useRouter();
   const isEdit = Boolean(defaultValues?.id);
 
@@ -243,8 +255,15 @@ export function TestForm({ courses, defaultValues, extraSettings }: TestFormProp
   const [memoFileUrls, setMemoFileUrls] = React.useState<string[]>(
     defaultValues?.memoFileUrls ?? [],
   );
+  const [paperFileUrls, setPaperFileUrls] = React.useState<string[]>(
+    defaultValues?.paperFileUrls ?? [],
+  );
+  const [paperRights, setPaperRights] = React.useState(Boolean(defaultValues?.paperRightsConfirmed));
+  const rightsAlready = Boolean(defaultValues?.paperRightsConfirmed);
+  // Stays shown once on, so removing the last file doesn't hide the uploader.
+  const [showPaper, setShowPaper] = React.useState(pastPaper || paperFileUrls.length > 0);
   const [labelScheme, setLabelScheme] = React.useState<LabelScheme>(
-    normalizeScheme(defaultValues?.labelScheme),
+    normalizeScheme(defaultValues?.labelScheme ?? (pastPaper ? DECIMAL_SCHEME : undefined)),
   );
   const [reorderOpen, setReorderOpen] = React.useState(false);
   const [pending, setPending] = React.useState<"draft" | "publish" | "preview" | null>(null);
@@ -279,10 +298,11 @@ export function TestForm({ courses, defaultValues, extraSettings }: TestFormProp
       instructions,
       releaseAutoMarks,
       memoFileUrls,
+      paperFileUrls,
       labelScheme,
       questions,
     }),
-    [title, description, courseId, dateStr, timeStr, timeLimit, instructions, releaseAutoMarks, memoFileUrls, labelScheme, questions],
+    [title, description, courseId, dateStr, timeStr, timeLimit, instructions, releaseAutoMarks, memoFileUrls, paperFileUrls, labelScheme, questions],
   );
   const draft = useLocalDraft<TestDraft>({
     key: defaultValues?.id ? `test-edit:${defaultValues.id}` : "test-new",
@@ -298,6 +318,8 @@ export function TestForm({ courses, defaultValues, extraSettings }: TestFormProp
     setInstructions(d.instructions ?? "");
     setReleaseAutoMarks(Boolean(d.releaseAutoMarks));
     setMemoFileUrls(Array.isArray(d.memoFileUrls) ? d.memoFileUrls : []);
+    setPaperFileUrls(Array.isArray(d.paperFileUrls) ? d.paperFileUrls : []);
+    if (Array.isArray(d.paperFileUrls) && d.paperFileUrls.length) setShowPaper(true);
     setLabelScheme(normalizeScheme(d.labelScheme));
     setQuestions(Array.isArray(d.questions) ? d.questions : []);
   }
@@ -378,6 +400,10 @@ export function TestForm({ courses, defaultValues, extraSettings }: TestFormProp
       toast.error("Choose a due date and time.");
       return;
     }
+    if (paperFileUrls.length > 0 && !paperRights) {
+      toast.error("Tick that you may use this paper with your students.");
+      return;
+    }
     const unnamed = unnamedCriterion(questions, (path) => path.map((n) => n + 1).join("."));
     if (unnamed) {
       toast.error(`Question ${unnamed}: name every rubric criterion, or remove the empty one.`);
@@ -398,6 +424,8 @@ export function TestForm({ courses, defaultValues, extraSettings }: TestFormProp
         preTestInstructions:
           instructions.trim() === "" ? null : instructions,
         memoFileUrls,
+        paperFileUrls,
+        paperRightsConfirmed: paperRights,
         labelScheme: isDefaultScheme(labelScheme) ? [] : labelScheme,
         // The server schema types `questions` as CreateTestQuestionTree[].
         // We cast because toServerTree strips clientId + normalizes shape.
@@ -438,11 +466,41 @@ export function TestForm({ courses, defaultValues, extraSettings }: TestFormProp
     }
   }
 
+  const paperCard = (
+        <Card className="space-y-4 p-6">
+          <div>
+            <h2 className="font-display text-lg leading-tight tracking-tight text-foreground">Past paper</h2>
+            <p className="text-muted-foreground text-xs">
+              Students write beside the paper. Upload the question paper, and any addendum, formula sheet or data sheet, as PDFs. Then make
+              the questions with Answer sheet below.
+            </p>
+          </div>
+          <TestMemoFiles kind="paper" testId={defaultValues?.id ?? "draft"} value={paperFileUrls} onChange={setPaperFileUrls} />
+          <label className="flex cursor-pointer items-start gap-3 rounded-md border border-border p-3">
+            <input
+              type="checkbox"
+              checked={paperRights}
+              disabled={rightsAlready && paperRights}
+              onChange={(e) => setPaperRights(e.target.checked)}
+              className="mt-1 size-4 accent-brand-terracotta"
+            />
+            <span className="space-y-0.5 text-sm">
+              <span className="text-foreground block font-medium">I may use this paper with my students</span>
+              <span className="text-muted-foreground block text-xs">
+                It&apos;s my own paper, or one my school or organisation may share. Only students on this course see it. We keep who ticked this
+                and when.
+              </span>
+            </span>
+          </label>
+        </Card>
+  );
+
   return (
     <TopicsProvider topics={topics}>
     <div className="space-y-6 pb-40">
       <RestoreDraftBanner draft={draft} onRestore={restoreDraft} what="this test" />
 
+      {pastPaper ? paperCard : null}
       {/* ───── Metadata ───── */}
       <Card className="space-y-5 p-6">
         <div className="flex items-baseline justify-between gap-3">
@@ -579,6 +637,8 @@ export function TestForm({ courses, defaultValues, extraSettings }: TestFormProp
         </div>
       </Card>
 
+      {showPaper && !pastPaper ? paperCard : null}
+
       {/* ───── Questions ───── */}
       <div className="space-y-4">
         <div className="flex items-baseline justify-between gap-3">
@@ -591,6 +651,17 @@ export function TestForm({ courses, defaultValues, extraSettings }: TestFormProp
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {showPaper ? (
+              <AnswerSheetDialog
+                questionCount={questions.length}
+                highlight={questions.length === 0}
+                onApply={(qs) => {
+                  setQuestions(qs);
+                  setLabelScheme(DECIMAL_SCHEME);
+                  toast.success("Questions made from the answer sheet. Check them against the paper.");
+                }}
+              />
+            ) : null}
             <LabelSchemeDialog scheme={labelScheme} onChange={setLabelScheme} noun="question" />
             <Button
               type="button"

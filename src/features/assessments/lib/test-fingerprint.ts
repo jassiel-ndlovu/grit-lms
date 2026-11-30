@@ -28,6 +28,7 @@ const TEST_FIELDS = {
   releaseAutoMarksToStudent: true,
   weight: true,
   memoFileUrls: true,
+  paperFileUrls: true,
   labelScheme: true,
 } as const;
 

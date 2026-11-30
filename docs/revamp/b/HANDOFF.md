@@ -3,6 +3,31 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
+## 2026-12-01 Past papers (exam mode), `revamp/b-past-papers`
+
+**Migration 47** (adds three columns to `Test`, nothing changed or dropped).
+Production needs `migrate deploy` by hand after the deploy. No env vars,
+no new packages. Contract: `contracts/past-papers.md` Draft 1, the last
+phase 2 item on #216.
+
+Done:
+- **Tests → "From a past paper".** The tutor uploads the paper (and any
+  addendum or formula sheet) as PDFs and ticks that they may use it with
+  their students; Nexa keeps who ticked and when. Nexa hosts no papers
+  (owner decision, 1 Dec).
+- **Answer sheet:** one line per question, as on the paper (`1.2.1 3
+  maths`, `2.4 6 photo`, `3.1 1 choice B`). It makes ordinary questions
+  numbered 1, 1.1, 1.1.1, with gaps, duplicates and typos refused with a
+  reason, and the total shown to check against the paper.
+- Students write beside the paper (tabs on phones, and each file opens in a
+  new tab, since phones often can't show a PDF in the page). Tutors mark
+  with the paper and memo beside the answers; the preview shows the paper
+  too; the review page links to it.
+- Rules in `lib/answer-sheet.ts`, checked in `check-answer-sheet.ts`.
+
+Not done: self-marked practice papers (owner: later), reading the answer
+sheet out of the PDF with AI, turning an existing test into a past paper.
+
 ## 2026-12-01 Leaderboards, `revamp/b-leaderboards`
 
 **Migration 46** (adds 2 enums and 4 tables, nothing changed or dropped).
