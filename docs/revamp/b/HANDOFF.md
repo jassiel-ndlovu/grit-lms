@@ -3,6 +3,27 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
+## 2026-11-30 Adaptive practice, `revamp/b-adaptive-practice`
+
+No migration, no env vars. All in B's paths. Contract: `contracts/practice.md`
+Draft 2.
+
+Done:
+- **Weak spots** on a student's Practice page: their three weakest topics,
+  from their practice answers and their released test marks (never marks
+  they can't see yet), as "Needs work" or "Getting there".
+- **Practise these** (`/dashboard/courses/[id]/practice/focus`): up to 20
+  questions on those topics from every published set, due ones first, known
+  ones left out, topics taking turns. Answers schedule each question as in
+  its own set.
+- Pure rules in `lib/adaptive-practice.ts`, checked in `check-practice.ts`.
+
+Not done: weak spots for tutors and parents.
+
+On notes and diagrams (below): since tested with the real AI on Preview.
+The editor turning "No." at the start of a paragraph into a numbered list
+is A's (Tiptap's list tokenizer; on #216).
+
 ## 2026-11-30 AI notes from a class, and diagrams, `revamp/b-ai-notes`
 
 No migration, no env vars. All in B's paths. Uses A's Draft 1.28 actions

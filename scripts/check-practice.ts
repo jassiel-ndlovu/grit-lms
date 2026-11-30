@@ -11,6 +11,9 @@ import {
 } from "../src/features/assessments/lib/item-analysis";
 import { checkMaths } from "../src/features/assessments/lib/maths-check";
 import {
+  FOCUS_TOPICS, PER_TOPIC, buildFocusQueue, practiceEvidence, strengthWord, testEvidence, topicStrengths, weakTopics,
+} from "../src/features/assessments/lib/adaptive-practice";
+import {
   BOX_DAYS, KNOWN_BOX, NEW_PER_SESSION, SESSION_SIZE, TOP_BOX, buildQueue, canPractise, markPractice, nextReview,
   practiceKeys, practiceNodes, schoolMidnight, summarise, withSelfMark,
 } from "../src/features/assessments/lib/practice";
@@ -151,6 +154,45 @@ const none = analyseTest(questions, [], []);
 pass(none.attempts === 0 && none.average === null && none.items.every((i) => i.difficulty === null), "no attempts, no numbers");
 pass(correlation([1, 1, 1], [1, 2, 3]) === null && Math.abs(correlation([1, 2, 3], [2, 4, 6])! - 1) < 1e-9, "correlation");
 pass(latestPerStudent([{ studentId: "x", n: 1 }, { studentId: "x", n: 2 }, { studentId: "y", n: 3 }]).length === 2, "one attempt per student");
+
+// Adaptive practice
+{
+  const s = topicStrengths([{ topics: ["A"], share: 0 }, { topics: ["A", "A"], share: 0 }, { topics: ["B"], share: 1 }, { topics: ["C"], share: 0 }]);
+  pass(Math.abs(s.get("A")!.strength - 0.2) < 1e-9 && s.get("A")!.evidence === 2, "a topic counts once per question, pulled towards the prior", JSON.stringify(s.get("A")));
+  pass(weakTopics(s).map((w) => w.topic).join() === "A", "one slip isn't a weak spot; a strong topic isn't either");
+  const many = topicStrengths(["P", "Q", "R", "S"].flatMap((t, i) => [{ topics: [t], share: i / 10 }, { topics: [t], share: i / 10 }]));
+  pass(weakTopics(many).map((w) => w.topic).join() === "P,Q,R" && weakTopics(many).length === FOCUS_TOPICS, "weakest first, at most three");
+  pass(
+    practiceEvidence([{ id: "i", topics: ["A"] }, { id: "j", topics: [] }], [
+      { itemId: "i", answered: 4, correct: 1, lastShare: 1 },
+      { itemId: "j", answered: 1, correct: 0, lastShare: 0 },
+      { itemId: "gone", answered: 1, correct: 0, lastShare: 0 },
+    ]).map((e) => e.share).join() === "0.625",
+    "practice evidence: right answers and the latest; untagged and removed questions left out",
+  );
+  pass(
+    testEvidence([{ score: 1, outOf: 4, topics: [], parentTopics: ["A"] }, { score: 1, outOf: 0, topics: ["A"] }, { score: 2, outOf: 2, topics: [] }])
+      .map((e) => `${e.topics.join()}:${e.share}`).join() === "A:0.25",
+    "a sub-question takes its parent's topics; no marks, no evidence",
+  );
+  pass(strengthWord({ strength: 0.3 }) === "Needs work" && strengthWord({ strength: 0.6 }) === "Getting there", "strength in words");
+
+  const weak = weakTopics(topicStrengths([{ topics: ["A"], share: 0 }, { topics: ["A"], share: 0 }, { topics: ["B"], share: 0.4 }, { topics: ["B"], share: 0.4 }]));
+  const it = (id: string, topics: string[], order: number, key?: string) => ({ id, topics, order, key });
+  const items = [
+    it("b1", ["B"], 0), it("a-known", ["A"], 1), it("a-due", ["A"], 2), it("a-new", ["A"], 3), it("x", ["X"], 4), it("a-copy", ["A"], 5, "bank1"), it("a-copy2", ["A"], 6, "bank1"),
+    ...Array.from({ length: 12 }, (_, i) => it(`a${i}`, ["A"], 10 + i)),
+  ];
+  const reviews = [
+    { itemId: "a-known", box: 4, dueAt: new Date(now.getTime() + 86_400_000) },
+    { itemId: "a-due", box: 1, dueAt: new Date(now.getTime() - 1000) },
+  ];
+  const ids = buildFocusQueue(items, reviews, weak, now).map((i) => i.id);
+  pass(ids[0] === "a-due" && ids[1] === "b1", "due on the weakest topic first, then the topics take turns", ids.join());
+  pass(!ids.includes("a-known") && !ids.includes("x"), "known questions and other topics left out");
+  pass(ids.filter((i) => i.startsWith("a")).length === PER_TOPIC && ids.filter((i) => i === "a-copy" || i === "a-copy2").length <= 1, "at most eight a topic; a bank question once", ids.join());
+  pass(buildFocusQueue(items, reviews, [], now).length === 0, "no weak spots, no session");
+}
 
 console.log(failures ? `\n${failures} failed` : "\nAll passed");
 process.exit(failures ? 1 : 0);

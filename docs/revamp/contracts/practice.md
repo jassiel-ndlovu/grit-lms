@@ -1,9 +1,10 @@
 # Contract: practice sets and item analysis
 
-Owner: Agent B. Reader: Agent A. Status: **Draft 1, 2026-11-23** (#216, phase 2). A asks for changes in an issue labelled `needs-b`.
+Owner: Agent B. Reader: Agent A. Status: **Draft 2, 2026-11-30** (#216; adaptive practice added). A asks for changes in an issue labelled `needs-b`.
 
 **Answer first.**
 - **Practice sets:** a tutor builds a set on a course from their question bank. Students answer untimed, see the answer at once, and each question comes back after a gap that grows while they know it. Nothing counts for marks.
+- **Adaptive practice:** a student's weakest topics, and a session on them drawn from every published set on the course.
 - **Item analysis:** a tutor sees how each question of a test performed. It reads existing marks and stores nothing.
 - Owner's choices (23 Nov): questions come from the bank, practice is never marked, and tutors and parents see progress.
 
@@ -40,9 +41,18 @@ A session is 20 questions: due ones first, then at most 10 new ones. A question 
 
 Only questions the auto-marker can mark, with an answer saved, can be practised (`canPractise`). When the maths checker can't decide, the student compares their answer and says whether it matches.
 
+## Adaptive practice
+
+No new data: it reads `PracticeItem.topics`, the student's `PracticeReview` rows and their **released** test marks (`QuestionGrade` on a submission that is GRADED, or on a test that releases auto-marks). Marks a student can't see yet never count.
+
+- **Strength per topic:** each question counts once. A test question gives its share of the marks; a sub-question without topics takes its parent's. A practice question gives the mean of its share of fully right answers and its latest answer. The total starts at 0.6 with the weight of one question, so little evidence stays near the middle.
+- **Weak:** below 0.7, resting on at least two questions. The three weakest are shown, weakest first, as "Needs work" (below 0.45) or "Getting there". No percentages: a strength isn't a mark.
+- **Session** (`/dashboard/courses/[id]/practice/focus`): questions tagged with a weak topic from every published set. Known questions that aren't due are left out. Order: the weakest topic first, due before new before the rest. At most 8 a topic and 20 in all, the same bank question once, then the topics take turns. Answers go through `answerPractice` and schedule each question as in its own set.
+- The Practice page shows the weak spots only when that session has a question in it.
+
 ## Code
 
-- **Pure:** `src/features/assessments/lib/practice.ts` and `lib/item-analysis.ts`, checked by `scripts/check-practice.ts`.
+- **Pure:** `src/features/assessments/lib/practice.ts`, `lib/adaptive-practice.ts` and `lib/item-analysis.ts`, checked by `scripts/check-practice.ts`.
 - **Reads:** `src/features/assessments/practice-queries.ts`. Callers check access first.
 - **Actions:** `src/features/assessments/practice-actions.ts`.
 - **Screens:**
@@ -60,5 +70,5 @@ Only questions the auto-marker can mark, with an answer saved, can be practised 
 ## Not in this draft
 
 - Reminders when practice is due.
-- Adaptive practice (phase 3): choosing questions by topic from how a student does.
+- Weak spots for tutors and parents (only the student sees them for now).
 - Reordering or editing a set's questions in place. Remove one and add it again.
