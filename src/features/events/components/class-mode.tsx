@@ -42,6 +42,8 @@ export interface ClassModeProps {
   lessons: Array<{ id: string; title: string; href: string; done: boolean | null }>;
   lessonsHref: string;
   due: Array<{ id: string; kind: "Test" | "Assignment"; title: string; at: string; href: string }>;
+  /** Notes from the transcript, for staff on Pro (the page decides). */
+  notes?: React.ReactNode;
 }
 
 const TICK_MS = 15_000;
@@ -64,7 +66,7 @@ const CHIP: Record<ClassPhase, { label: string; tone: StatusTone }> = {
   ended: { label: "Ended", tone: "neutral" },
 };
 
-export function ClassMode({ session: s, now: serverNow, staff, learner, lessons, lessonsHref, due }: ClassModeProps) {
+export function ClassMode({ session: s, now: serverNow, staff, learner, lessons, lessonsHref, due, notes }: ClassModeProps) {
   const now = useNow(serverNow);
   const ctx = useDateContext();
   const phase = classPhase(s, now);
@@ -123,6 +125,11 @@ export function ClassMode({ session: s, now: serverNow, staff, learner, lessons,
               />
             </PageSection>
           </>
+        ) : null}
+        {notes && !s.cancelled ? (
+          <PageSection id="notes" title="Notes" description="After class, the AI can turn the meeting's transcript into notes, a lesson for students and your follow-ups.">
+            {notes}
+          </PageSection>
         ) : null}
       </div>
 

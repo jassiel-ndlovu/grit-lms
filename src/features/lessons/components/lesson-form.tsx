@@ -58,6 +58,7 @@ import { CreateLessonSchema, UpdateLessonSchema } from "../schemas";
 import { createLesson, updateLesson } from "../actions";
 import { AttachmentManager } from "./attachment-manager";
 import { VideoUrlList } from "./video-url-list";
+import { AiDiagram } from "./ai-diagram";
 import { AiTidy } from "./ai-tidy";
 import type { AiHelp } from "@/features/courses/lib/ai-help";
 import { TopicPicker } from "@/features/courses/components/topic-picker";
@@ -305,7 +306,12 @@ export function LessonForm({
                   features={editorFeatures}
                   placeholder="Write the lesson. Type / for blocks, $ for maths"
                   className="[&_.rich-editor-surface]:min-h-64"
-                  tools={ai ? (editor) => <AiTidy editor={editor} help={ai} /> : undefined}
+                  tools={ai ? (editor) => (
+                    <div className="flex flex-wrap gap-1">
+                      <AiTidy editor={editor} help={ai} />
+                      <AiDiagram editor={editor} help={ai} />
+                    </div>
+                  ) : undefined}
                 />
                 <FormDescription>
                   {editorFeatures?.graph

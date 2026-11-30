@@ -15,6 +15,8 @@ import {
 import { leftText } from "../src/features/courses/lib/ai-help";
 import { draftMarkdown, editableMaths, plainMaths, texParens } from "../src/features/courses/lib/ai-text";
 import { blockedBlock, tidyProblem } from "../src/features/lessons/lib/ai-tidy";
+import { diagramAlt, diagramFileName, diagramProblem, svgDataUrl, withBackground } from "../src/features/lessons/lib/ai-diagram";
+import { notesLessonMarkdown, notesTitle, recapText, transcriptFileProblem, transcriptProblem } from "../src/features/events/lib/ai-notes";
 import { CreateLessonsFromDraftSchema } from "../src/features/lessons/schemas";
 import { numericMatches } from "../src/features/assessments/lib/numeric";
 import { docToMarkdown, markdownToDoc } from "../src/lib/content/markdown";
@@ -120,6 +122,30 @@ pass(texParens("Use $x^2$ for \\$5 and `$a$`") === "Use \\(x^2\\) for \\$5 and `
 const sent = texParens(docToMarkdown(markdownToDoc("Text $x^2$.\n\n$$y$$")));
 pass(!/\$/.test(sent) && docToMarkdown(markdownToDoc(sent)) === docToMarkdown(markdownToDoc("Text $x^2$.\n\n$$y$$")), "and comes back the same", sent);
 pass(lessonGroup([{ title: "Expand \\(x^2\\)", summary: "", body: "A.\nB.", topicCodes: [] }]).lessons[0].title === "Expand x²", "titles carry plain maths");
+
+// Session notes
+const notes = {
+  summary: "S.", keyPoints: [" Halve \\(b\\)\nand square ", ""], questions: [{ question: "Why?", answer: "Because.\nSee." }, { question: " ", answer: "x" }],
+  homework: ["Ex 4.2"], followUps: ["Email the parents"], studentRecap: "Well done!\nKeep going.",
+};
+const lesson = notesLessonMarkdown(notes);
+pass(lesson.startsWith("Well done!\n\nKeep going.") &&lesson.includes("- Halve \\(b\\) and square"), "the lesson opens with the recap; a point stays one item", lesson);
+pass(lesson.includes("**Why?**\n\nBecause.\n\nSee.") && !lesson.includes("** **") && lesson.includes("## Homework\n\n- Ex 4.2"), "questions and homework");
+pass(!lesson.includes("Email the parents") && !recapText(notes).includes("Email the parents") && !lesson.includes("S."), "follow-ups and the summary stay with the tutor");
+pass(recapText({ ...notes, studentRecap: "Use \\(x^2\\)." }) === "Use x².\n\nHomework:\n- Ex 4.2", "the copied recap is plain text");
+pass(notesLessonMarkdown({ summary: "", keyPoints: [], questions: [], homework: [], followUps: ["x"], studentRecap: "" }) === "", "nothing for students, no lesson text");
+pass(CreateLessonsFromDraftSchema.safeParse({ courseId: "c" + "a".repeat(24), groups: [{ title: null, lessons: [{ title: notesTitle("Revision", "25 November"), description: lesson, topics: [] }] }] }).success, "a notes lesson passes the lesson schema");
+pass(notesTitle("Solve \\(x^2\\)", "25 November") === "Notes: Solve x², 25 November" && notesTitle("a".repeat(200), "1 May").length === 120, "lesson title, plain and short");
+pass(transcriptProblem("x".repeat(199)) !== null && transcriptProblem("x".repeat(200)) === null && transcriptProblem("  ") !== null, "transcript length");
+pass(transcriptFileProblem({ name: "class.VTT", size: 10 }) === null && /Recordings/.test(transcriptFileProblem({ name: "class.mp4", size: 10 }) ?? "") && transcriptFileProblem({ name: "a.docx", size: 1 }) !== null, "transcript files");
+
+// Diagrams
+pass(diagramFileName("Right-angled triangle: \\(a^2 + b^2\\)") === "right-angled-triangle-a2-b2.svg" && diagramFileName("∑") === "diagram.svg", "diagram file names", diagramFileName("Right-angled triangle: \\(a^2 + b^2\\)"));
+pass(diagramAlt("  A  triangle\nwith \\(c^2\\) [50%] ", "T") === "A triangle with c² (50%)" && diagramAlt("", "Cell") === "Cell", "alt text is plain, one line, never a width");
+pass(diagramProblem("short") !== null && diagramProblem("A labelled cell diagram") === null && diagramProblem("x".repeat(2001)) !== null, "description length");
+const bg = withBackground('<svg viewBox="0 0 10 10"><svg-x/></svg>');
+pass(bg.startsWith('<svg viewBox="0 0 10 10"><rect') && bg.split("<rect").length === 2 && withBackground("<p/>") === "<p/>", "one white page behind the diagram");
+pass(svgDataUrl("<svg/>") === "data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E", "preview data URL");
 
 pass(leftText("QUESTIONS", { left: 8, limit: 10 }) === "8 of 10 batches of questions left this month", "what's left");
 pass(leftText("TIDY", { left: 0, limit: 50 }).startsWith("No tidy-ups left"), "none left");
