@@ -8,6 +8,7 @@
  */
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { getCourseScope } from "@/features/courses/course-access";
@@ -101,7 +102,9 @@ export const deletePracticeSet = tutorActionClient.schema(z.object({ id })).acti
   const set = await ownSet(parsedInput.id, ctx.session.user);
   await prisma.practiceSet.delete({ where: { id: set.id } });
   refresh(set.courseId);
-  return { courseId: set.courseId };
+  // Leave from here: refreshing the set page that called this would render
+  // its 404 and stall the client before it can move on.
+  redirect(`/dashboard/manage-courses/${set.courseId}/practice`);
 });
 
 /** Copies bank questions into the set. Ones already in it, or that can't be marked automatically, are skipped. */

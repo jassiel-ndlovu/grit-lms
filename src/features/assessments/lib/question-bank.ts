@@ -9,6 +9,7 @@
  */
 
 import type { EditorQuestion, EditorQuestionType } from "../components/test-question-editor";
+import { plainMaths } from "@/features/courses/lib/ai-text";
 import { topicsToStore } from "@/features/courses/lib/curriculum";
 import { readRubric } from "./rubric";
 import { ImportQuestionSchema, type ImportQuestion } from "./test-io";
@@ -84,10 +85,11 @@ export function bankNodeTopics(node: ImportQuestion): string[] {
 
 /**
  * Plain text for lists and search: the question with markdown images,
- * links, maths delimiters and markup removed, else the first sub-question's.
+ * links and markup removed and its maths as plain characters ("2³ × 2⁴"),
+ * else the first sub-question's.
  */
 export function bankStem(node: ImportQuestion): string {
-  const text = node.question
+  const text = plainMaths(node.question)
     .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\$\$?|\\\(|\\\)|\\\[|\\\]/g, "")

@@ -8,7 +8,7 @@ import { notFound } from "next/navigation";
 import { PageMessage, PageSection, PageTitle } from "@/components/shell/page-frame";
 import { StatusChip } from "@/components/shell/status-chip";
 import { DeletePracticeSetButton, PracticeItems, PracticeSetDetails } from "@/features/assessments/components/practice-set-editor";
-import { readBankNode } from "@/features/assessments/lib/question-bank";
+import { bankStem, readBankNode } from "@/features/assessments/lib/question-bank";
 import { getPracticeSet, hasPractice, practiceByStudent } from "@/features/assessments/practice-queries";
 import { CourseFrame, courseRoutes } from "@/features/courses/components/course-frame";
 import { topicByCode, topicsFor } from "@/features/courses/lib/curriculum";
@@ -45,7 +45,7 @@ export default async function PracticeSetPage({ params }: { params: Promise<{ id
       page={set.title}
       parent={{ label: "Practice", href: courseRoutes.practice(course.id) }}
       current={courseRoutes.practice(course.id)}
-      actions={<DeletePracticeSetButton set={{ id: set.id, title: set.title }} courseId={course.id} />}
+      actions={<DeletePracticeSetButton set={{ id: set.id, title: set.title }} />}
     >
       <PageTitle
         title={set.title}
@@ -62,13 +62,17 @@ export default async function PracticeSetPage({ params }: { params: Promise<{ id
           setId={set.id}
           courseId={course.id}
           topics={topicsFor(course)}
-          items={set.items.map((i) => ({
-            id: i.id,
-            stem: i.stem,
-            type: readBankNode(i.data)?.type ?? "NONE",
-            topics: i.topics.map((t) => topicByCode(t)?.title).filter((t): t is string => Boolean(t)),
-            bankQuestionId: i.bankQuestionId,
-          }))}
+          items={set.items.map((i) => {
+            const node = readBankNode(i.data);
+            return {
+              id: i.id,
+              // From the tree, so stems saved before maths read plainly still do.
+              stem: (node && bankStem(node)) || i.stem,
+              type: node?.type ?? "NONE",
+              topics: i.topics.map((t) => topicByCode(t)?.title).filter((t): t is string => Boolean(t)),
+              bankQuestionId: i.bankQuestionId,
+            };
+          })}
         />
       </PageSection>
 
