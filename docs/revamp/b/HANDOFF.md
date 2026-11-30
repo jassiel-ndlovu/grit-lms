@@ -3,6 +3,34 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
+## 2026-11-30 QTI and Common Cartridge tests, `revamp/b-qti-import`
+
+No migration, no env vars, no new packages. All in B's paths.
+
+Done:
+- **"Import a test file"** on the Tests page also takes a QTI file or
+  package (.xml, .zip, .imscc). Each quiz or question bank becomes a draft
+  test, due in a week. A summary lists the tests and what was left out or
+  changed, and why.
+- Reads QTI 1.2 (Canvas, Blackboard, Moodle, Common Cartridge quizzes and
+  banks), QTI 2.x tests and items, and QTI 3. Multiple choice, true or
+  false, multiple answers, short answer, numeric, essay, matching, order,
+  fill in the blanks, file upload and text-only. Picture, drag-and-drop and
+  generated-number questions are left out with a note. Canvas's own copy of
+  a quiz wins over its Common Cartridge copy.
+- All in the browser: `lib/xml.ts` (a forgiving XML and HTML reader),
+  `lib/zip.ts` (DecompressionStream), `lib/qti.ts`. Checked in
+  `check-qti.ts`, which also runs every result through `parseTestJson`.
+  So A's import engine doesn't need a file upload for this.
+
+Not done: pictures inside questions (counted and named in the summary), and
+a Common Cartridge's pages and links (counted; only tests come over).
+Not yet tried with a real export from another platform; the checks use
+hand-written files in each format.
+
+Also: lists of bank and practice questions show maths as plain characters,
+and deleting a practice set moves on to the list (PR 288).
+
 ## 2026-11-30 Adaptive practice, `revamp/b-adaptive-practice`
 
 No migration, no env vars. All in B's paths. Contract: `contracts/practice.md`
