@@ -118,7 +118,7 @@ function mdNode(node: XNode | string, ctx: MdCtx): string {
 
 /** Markdown from nodes; blank lines kept between blocks, nothing else. */
 function md(nodes: Array<XNode | string>, ctx: MdCtx): string {
-  return nodes
+  const out = nodes
     .map((n) => mdNode(n, ctx))
     .join("")
     .split("\n")
@@ -126,6 +126,14 @@ function md(nodes: Array<XNode | string>, ctx: MdCtx): string {
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+  return texDelimiters(out);
+}
+
+/** Moodle and Nexa's own exports write maths as \( \) and \[ \]; Nexa stores $ and $$. */
+export function texDelimiters(text: string): string {
+  return text
+    .replace(/\\\[([\s\S]+?)\\\]/g, (_, t: string) => `$$${t.trim()}$$`)
+    .replace(/\\\(([\s\S]+?)\\\)/g, (_, t: string) => `$${t.trim()}$`);
 }
 
 /** Markdown from a QTI 1.2 `material`: plain text, or escaped HTML. */
@@ -136,7 +144,7 @@ function materialMd(material: XNode | undefined, ctx: MdCtx): string {
     if (c.name === "mattext") {
       const text = textOf(c);
       const html = /html/i.test(attr(c, "texttype") ?? "") || /<\/?[a-z][^>]*>/i.test(text);
-      parts.push(html ? md(parseXml(text).children, ctx) : text.trim());
+      parts.push(html ? md(parseXml(text).children, ctx) : texDelimiters(text.trim()));
     } else if (c.name === "matimage" || c.name === "mataudio" || c.name === "matvideo") {
       ctx.images++;
     } else if (c.name === "matbreak") {

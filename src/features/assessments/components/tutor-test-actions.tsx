@@ -118,6 +118,16 @@ export function TutorTestActions({
               label="Download test file"
             />
           </DropdownMenuItem>
+          <DropdownMenuItem onSelect={(e) => e.preventDefault()} className="p-0">
+            <ExportTestButton
+              testId={testId}
+              format="cartridge"
+              variant="ghost"
+              size="sm"
+              className="w-full justify-start px-2 h-8"
+              label="Download for Canvas, Moodle or Blackboard"
+            />
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             variant="destructive"
