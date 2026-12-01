@@ -1,6 +1,6 @@
 # Contract: leaderboards
 
-Owner: Agent B. Reader: Agent A. Status: **Draft 1, 2026-12-01**, approved by the owner. Built in migration 46; hidden until A moves the service to "v1".
+Owner: Agent B. Reader: Agent A. Status: **Draft 2, 2026-12-01**, approved by the owner. Draft 2 adds parents' view of their child's place. Built in migration 46; hidden until A moves the service to "v1".
 Service: `leaderboards` (Pro), today "later" in A's catalogue.
 
 **Answer first.** A leaderboard is something a tutor or the organisation sets up, not one fixed board. Each board has:
@@ -33,7 +33,7 @@ Coding competitions use the **Test** score. Their code questions are marked by h
 - **Everyone enrolled appears** (owner decision, 16 Nov). Students who haven't started yet are listed together at the bottom, not ranked.
 - **Students** see the top ten and their own place. **Tutors** see everyone.
 - **Names:** first name and last initial ("Thandi M."). The person who set up the board can show full names instead.
-- **Parents** will see their child's place, not the board. Not in Draft 1.
+- **Parents** see their child's place on each open board ("3rd of 18", "Joint 3rd of 18" out of those who've started, or "Not started yet") and the child's own score, on the child's page. Never the board or other students. Marks follow the child's rule: they count once the child may see them (Draft 2).
 - **A test board** shows marks, so it's for competitions a tutor chooses to run. Effort boards never show marks.
 - **Live:** the board page refreshes every 15 seconds while a test board's test is open, and every minute otherwise.
 

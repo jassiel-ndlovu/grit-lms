@@ -14,9 +14,10 @@ import { hasService } from "@/features/billing/services";
 import { manageableBy, type CourseScope } from "@/features/courses/lib/course-access";
 import { enrolledStudent } from "@/features/courses/lib/tenancy-where";
 import { prisma } from "@/lib/db";
+import { DEFAULT_TIME_ZONE } from "@/lib/datetime";
 import { getViewer } from "@/lib/viewer";
 
-import { dayRange, inRange, periodRange, previousRange, rankRows, type LeaderboardScoreKey, type Range, type Ranking, type ScoreRow } from "./lib/leaderboards";
+import { dayRange, inRange, periodRange, placeText, previousRange, rankRows, rowText, type LeaderboardScoreKey, type Range, type Ranking, type ScoreRow } from "./lib/leaderboards";
 
 /** False until the service leaves "later" in the catalogue: no links, no pages. */
 export const leaderboardsLive = () => SERVICES.leaderboards.status === "v1";
@@ -87,6 +88,31 @@ export async function getBoardForStudent(id: string, studentId: string): Promise
     select: boardSelect,
   });
   return b && (await boardOn(boardCourseIds(b))) ? b : null;
+}
+
+/**
+ * A parent's view (contracts/leaderboards.md Draft 2): their child's place
+ * on each open board, not the board. Marks count once the child may see
+ * them, as on the child's own page. Empty until the service is live.
+ */
+export async function placesForChild(childUserId: string, now: Date): Promise<Array<{ id: string; title: string; place: string; detail: string | null }>> {
+  if (!leaderboardsLive()) return [];
+  const student = await prisma.student.findUnique({ where: { userId: childUserId }, select: { id: true } });
+  if (!student) return [];
+  const boards = await listBoardsForStudent(student.id);
+  if (!boards.length) return [];
+  const zones = new Map(
+    (await prisma.workspace.findMany({ where: { id: { in: [...new Set(boards.map((b) => b.workspaceId))] } }, select: { id: true, timezone: true } })).map((w) => [w.id, w.timezone]),
+  );
+  const out = await Promise.all(
+    boards.map(async (b) => {
+      const read = await readBoard(b, now, zones.get(b.workspaceId) ?? DEFAULT_TIME_ZONE, { forStudent: true });
+      const place = placeText(read.ranking, student.id);
+      const me = read.ranking.ranked.find((r) => r.studentId === student.id);
+      return place ? { id: b.id, title: b.title, place, detail: me ? rowText(b.score as LeaderboardScoreKey, me, read.outOf) : null } : null;
+    }),
+  );
+  return out.filter((x) => x !== null);
 }
 
 /* ─── Rows ─────────────────────────────────────────────────────────────── */

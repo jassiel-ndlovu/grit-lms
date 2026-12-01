@@ -9,7 +9,7 @@
  */
 
 import {
-  boardProblem, dayKey, dayRange, durationText, periodRange, previousRange, rankRows, refreshMs, rowText, shortName, studentSlice,
+  boardProblem, dayKey, dayRange, durationText, ordinal, periodRange, placeText, previousRange, rankRows, refreshMs, rowText, shortName, studentSlice,
   type ScoreRow,
 } from "../src/features/assessments/lib/leaderboards";
 
@@ -93,6 +93,21 @@ pass(boardProblem({ ...ok, courseIds: [] }) === "Choose at least one course.", "
 pass(boardProblem({ ...ok, score: "TEST", courseIds: [] }) === "Choose the test.", "a test board needs its test");
 pass(boardProblem({ ...ok, period: "DATES" }) === "Choose the first and last day.", "set dates need both days");
 pass(boardProblem({ ...ok, period: "DATES", startsAt: new Date(2), endsAt: new Date(1) }) === "The last day must be after the first.", "and in order");
+
+/* ─── A parent's view ─────────────────────────────────────────────────── */
+
+pass(["1", "2", "3", "4", "11", "12", "13", "21", "22", "101", "111"].map((n) => ordinal(Number(n))).join(",") === "1st,2nd,3rd,4th,11th,12th,13th,21st,22nd,101st,111th", "ordinals");
+const parentRows: ScoreRow[] = [
+  { studentId: "a", fullName: "A", value: 9, tie: 1, started: true },
+  { studentId: "b", fullName: "B", value: 5, tie: 1, started: true },
+  { studentId: "c", fullName: "C", value: 5, tie: 1, started: true },
+  { studentId: "d", fullName: "D", value: 0, tie: 0, started: false },
+];
+const parentRanking = rankRows(parentRows, "PRACTICE");
+pass(placeText(parentRanking, "a") === "1st of 3", "a parent sees their child's place out of those who've started", String(placeText(parentRanking, "a")));
+pass(placeText(parentRanking, "c") === "Joint 2nd of 3", "a shared place says joint", String(placeText(parentRanking, "c")));
+pass(placeText(parentRanking, "d") === "Not started yet", "not started yet");
+pass(placeText(parentRanking, "z") === null, "not on the board: nothing");
 
 if (failures) {
   console.log(`\n${failures} check(s) failed.`);

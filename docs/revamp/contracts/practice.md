@@ -1,6 +1,6 @@
 # Contract: practice sets and item analysis
 
-Owner: Agent B. Reader: Agent A. Status: **Draft 2, 2026-11-30** (#216; adaptive practice added). A asks for changes in an issue labelled `needs-b`.
+Owner: Agent B. Reader: Agent A. Status: **Draft 3, 2026-12-01** (#216; weak spots for tutors and parents). A asks for changes in an issue labelled `needs-b`.
 
 **Answer first.**
 - **Practice sets:** a tutor builds a set on a course from their question bank. Students answer untimed, see the answer at once, and each question comes back after a gap that grows while they know it. Nothing counts for marks.
@@ -49,6 +49,9 @@ No new data: it reads `PracticeItem.topics`, the student's `PracticeReview` rows
 - **Weak:** below 0.7, resting on at least two questions. The three weakest are shown, weakest first, as "Needs work" (below 0.45) or "Getting there". No percentages: a strength isn't a mark.
 - **Session** (`/dashboard/courses/[id]/practice/focus`): questions tagged with a weak topic from every published set. Known questions that aren't due are left out. Order: the weakest topic first, due before new before the rest. At most 8 a topic and 20 in all, the same bank question once, then the topics take turns. Answers go through `answerPractice` and schedule each question as in its own set.
 - The Practice page shows the weak spots only when that session has a question in it.
+- **Tutors and parents** (Draft 3) see the same weak spots, in the same words:
+  - staff who may see marks (`grades.view`): a Practice tab on the student's page (`/dashboard/students/[learnerId]`), per course with practice on;
+  - parents: under each course in the child page's Practice section.
 
 ## Code
 
@@ -70,5 +73,4 @@ No new data: it reads `PracticeItem.topics`, the student's `PracticeReview` rows
 ## Not in this draft
 
 - Reminders when practice is due.
-- Weak spots for tutors and parents (only the student sees them for now).
 - Reordering or editing a set's questions in place. Remove one and add it again.

@@ -22,6 +22,7 @@ import { listCoursesByTutorId } from "@/features/courses/queries";
 import { TutorTestActions } from "@/features/assessments/components/tutor-test-actions";
 import { WriteGuard } from "@/components/shell/workspace-access";
 import { ImportTestDialog } from "@/features/assessments/components/import-test-dialog";
+import { ExportCourseTestsDialog } from "@/features/assessments/components/export-course-tests-dialog";
 import { testRoutes } from "@/features/assessments/components/test-frame";
 import { getCourseScope } from "@/features/courses/course-access";
 import { schoolDateFormat } from "@/lib/datetime";
@@ -59,6 +60,7 @@ export default async function TutorTestsPage() {
       breadcrumb={[{ label: "Tests" }]}
       actions={
         <>
+          <ExportCourseTestsDialog courses={courses.map((c) => ({ id: c.id, name: c.name }))} />
           <WriteGuard label="Import a test file">
             <ImportTestDialog courses={courses.map((c) => ({ id: c.id, name: c.name }))} />
           </WriteGuard>

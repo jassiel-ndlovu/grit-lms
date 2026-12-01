@@ -3,6 +3,35 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
+## 2026-12-01 Leftovers that don't need A, `revamp/b-leftovers`
+
+No migration, no env vars, no new packages. All in B's paths.
+
+Done:
+- **A course's tests in one file.** Tests page header: "Download a course's
+  tests" builds one Common Cartridge with every published test on a course
+  (drafts if ticked), for Canvas, Moodle or Blackboard. The dialog lists
+  what changed in the file. Action `exportCourseTests` (up to 100 tests).
+- **Weak spots for tutors and parents** (contracts/practice.md Draft 3).
+  The student page has a Practice tab (staff with `grades.view`) and the
+  child page lists "Topics to work on" under each practice course. Both use
+  the student's own weak spots, from released marks only.
+- **Read-only course pages.** Staff with `content.view` but not
+  `courses.edit` (Support, Executive) get the Courses link, the courses in
+  their scope, and each course's overview with no editing links; the
+  ribbon shows Overview and Study chats only. `loadTutorCourse(id,
+  { seeOnly: true })` returns `edits: false` for them; every other course
+  page still needs `courses.edit`.
+- **Parents see their child's place** on each open leaderboard ("3rd of
+  18", "Joint 3rd", "Not started yet") and the child's score, never the
+  board (contracts/leaderboards.md Draft 2). Hidden with the rest of
+  leaderboards until the service is "v1".
+
+Not done: self-marked practice papers (the owner said later).
+
+Blocked on the other agent: still the #216 asks (flip `leaderboards` to
+"v1"; PracticeDay and LeaderboardPoints in deletion and export).
+
 ## 2026-12-01 Tests out to Canvas, Moodle and Blackboard, `revamp/b-qti-export`
 
 No migration, no env vars, no new packages. All in B's paths.

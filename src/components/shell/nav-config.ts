@@ -95,7 +95,8 @@ const BY_PERSONA: Record<Persona, NavSection[]> = {
     {
       label: "Teaching",
       items: [
-        { label: "Courses", href: "/dashboard/manage-courses", icon: "book", keywords: ["lessons", "authoring"], requires: "courses.edit" },
+        // Staff who only see courses (content.view) open them read-only.
+        { label: "Courses", href: "/dashboard/manage-courses", icon: "book", keywords: ["lessons", "authoring"], requires: "content.view" },
         CALENDAR,
         { ...BOOKINGS, requires: "content.view" },
         { label: "Cover", href: "/dashboard/cover", icon: "calendar", keywords: ["absent", "away", "substitute", "stand in", "leave"], organisation: true },

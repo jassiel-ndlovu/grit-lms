@@ -157,6 +157,26 @@ export function studentSlice(ranking: Ranking, studentId: string, top = TOP_FOR_
   return { rows, me: me && !rows.includes(me) ? me : null, waiting: ranking.waiting.some((r) => r.studentId === studentId) };
 }
 
+/** "1st", "2nd", "3rd", "11th", "22nd". */
+export function ordinal(n: number): string {
+  const teen = n % 100 >= 11 && n % 100 <= 13;
+  return `${n}${teen ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
+}
+
+/**
+ * A parent's line for their child on a board, not the board itself:
+ * "3rd of 18", "Joint 3rd of 18" (out of those who've started), "Not
+ * started yet", or null when the child isn't on it.
+ */
+export function placeText(ranking: Ranking, studentId: string): string | null {
+  const me = ranking.ranked.find((r) => r.studentId === studentId);
+  if (me) {
+    const joint = ranking.ranked.filter((r) => r.rank === me.rank).length > 1;
+    return `${joint ? "Joint " : ""}${ordinal(me.rank)} of ${ranking.ranked.length}`;
+  }
+  return ranking.waiting.some((r) => r.studentId === studentId) ? "Not started yet" : null;
+}
+
 /* ─── Words ────────────────────────────────────────────────────────────── */
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
