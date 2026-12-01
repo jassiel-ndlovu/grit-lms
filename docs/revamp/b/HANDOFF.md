@@ -3,6 +3,29 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
+## 2026-12-01 Tests out to Canvas, Moodle and Blackboard, `revamp/b-qti-export`
+
+No migration, no env vars, no new packages. All in B's paths.
+
+Done:
+- A test's menu has **"Download for Canvas, Moodle or Blackboard"**: an IMS
+  Common Cartridge 1.1 (.imscc) with the test as a QTI 1.2 assessment,
+  built in the browser (`lib/qti-export.ts`, zipped by `lib/zip-write.ts`).
+- Only the cartridge's own kinds are used (multiple choice, multiple
+  answers, true or false, fill in the blank, essay), so every platform
+  reads them. Matching, ordering, several blanks, maths and code answers
+  become written questions; numbers are marked as exact text. A toast lists
+  what changed. Question numbers lead each question's text, and context
+  blocks go into the first part. Canvas also keeps file uploads.
+- Maths goes out as `\( \)`, which the other platforms show. The importer
+  now reads `\( \)` and `\[ \]` as maths too (Moodle writes it that way).
+- `check-qti-export.ts` writes a cartridge, zips it, reads it back with
+  `lib/zip.ts` and imports it with `lib/qti.ts`.
+
+Not done: exporting all of a course's tests in one file (the writer takes
+several tests already), pictures inside the package (they stay as links to
+Nexa), and trying the file in a real Canvas, Moodle or Blackboard.
+
 ## 2026-12-01 Past papers (exam mode), `revamp/b-past-papers`
 
 **Migration 47** (adds three columns to `Test`, nothing changed or dropped).
