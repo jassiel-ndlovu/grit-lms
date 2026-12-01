@@ -49,6 +49,11 @@ check(
   false,
 );
 check(
+  "staff who only see courses (content.view) get Courses, not Tests",
+  ["/dashboard/manage-courses", "/dashboard/tutor-tests"].map((h) => hrefsOf(navSectionsFor({ persona: "staff", permissions: ["content.view"] })).includes(h)),
+  [true, false],
+);
+check(
   "a section with no links left is dropped",
   navSectionsFor({ persona: "admin", permissions: [] }).map((s) => s.label ?? ""),
   [""],

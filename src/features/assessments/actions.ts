@@ -942,6 +942,35 @@ export const exportTestJson = tutorReadActionClient
     };
   });
 
+/**
+ * Every test on a course, for one download to another platform
+ * (lib/qti-export.ts builds the cartridge in the browser). Drafts are
+ * included only when asked for.
+ */
+export const exportCourseTests = tutorReadActionClient
+  .schema(z.object({ courseId: CuidSchema, drafts: z.boolean().default(false) }))
+  .action(async ({ parsedInput, ctx }) => {
+    const course = await prisma.course.findUnique({
+      where: { id: parsedInput.courseId },
+      select: { id: true, name: true, ...courseAccessSelect(ctx.session.user.email) },
+    });
+    if (!course || !managesCourse(await getCourseScope(ctx.session.user.id), course)) {
+      throw new UserError("Choose a course you teach.");
+    }
+    const ids = await prisma.test.findMany({
+      where: { courseId: course.id, ...(parsedInput.drafts ? {} : { isActive: true }) },
+      orderBy: { dueDate: "asc" },
+      select: { id: true },
+      take: 100,
+    });
+    const tests = [];
+    for (const { id } of ids) {
+      const t = await getTestDetailById(id);
+      if (t) tests.push(serializeTest(t));
+    }
+    return { courseName: course.name, json: JSON.stringify(tests) };
+  });
+
 
 /* ------------------------------------------------------------------------- */
 /* deleteTestSubmission                                                       */

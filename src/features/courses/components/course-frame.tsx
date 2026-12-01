@@ -36,6 +36,7 @@ export async function CourseFrame({
   current,
   actions,
   type = "record",
+  seeOnly = false,
   children,
 }: {
   course: { id: string; name: string };
@@ -47,6 +48,8 @@ export async function CourseFrame({
   current?: string;
   actions?: React.ReactNode;
   type?: PageType;
+  /** Staff who may see the course but not edit it: the overview and study chats only. */
+  seeOnly?: boolean;
   children: React.ReactNode;
 }) {
   const crumbs: Crumb[] = [
@@ -66,7 +69,10 @@ export async function CourseFrame({
         <RibbonNav
           label="Course"
           current={current}
-          links={[
+          links={seeOnly ? [
+            { label: "Overview", href: courseRoutes.overview(course.id) },
+            ...(assistant ? [{ label: "Study chats", href: studyRoutes.chats(course.id) }] : []),
+          ] : [
             { label: "Overview", href: courseRoutes.overview(course.id) },
             { label: "Lessons", href: courseRoutes.lessons(course.id) },
             { label: "Coverage", href: courseRoutes.coverage(course.id) },

@@ -28,6 +28,8 @@ export interface CourseOverviewProps {
   outline: { lesson: { id: string; title: string; type: "CONTENT" | "NONE"; duration: number | null }; depth: number; label: string }[];
   work: (WorkItem & { status: WorkStatus })[];
   ctx: { timeZone: string; locale: string };
+  /** False for staff who may see the course but not edit it (`content.view`): no editing links. */
+  edits?: boolean;
 }
 
 const WORK_CHIP: Record<WorkStatus, { label: string; tone: StatusTone }> = {
@@ -43,12 +45,13 @@ function workHref(w: WorkItem & { status: WorkStatus }) {
   return w.status === "draft" ? assignmentRoutes.edit(w.id) : assignmentRoutes.detail(w.id);
 }
 
-export function CourseOverview({ course, props, outline, work, ctx }: CourseOverviewProps) {
+export function CourseOverview({ course, props, outline, work, ctx, edits = true }: CourseOverviewProps) {
   return (
     <CourseFrame
       course={course}
+      seeOnly={!edits}
       actions={
-        <Button asChild size="sm" variant="brand">
+        !edits ? null : <Button asChild size="sm" variant="brand">
           <Link href={courseRoutes.lessons(course.id)}>
             <Pencil aria-hidden className="size-4" />
             Edit lessons
@@ -82,7 +85,7 @@ export function CourseOverview({ course, props, outline, work, ctx }: CourseOver
             <h2 id="outline-heading" className="text-foreground text-base font-semibold">
               Lessons
             </h2>
-            {outline.length > 0 ? (
+            {edits && outline.length > 0 ? (
               <Link href={courseRoutes.lessons(course.id)} className="text-muted-foreground hover:text-foreground text-xs hover:underline">
                 Open editor
               </Link>
@@ -93,9 +96,9 @@ export function CourseOverview({ course, props, outline, work, ctx }: CourseOver
               compact
               illustration={<Scene name="empty-lessons" />}
               title="No lessons yet"
-              description="Lessons and groups you add show up here as the course outline."
+              description={edits ? "Lessons and groups you add show up here as the course outline." : "The course's lessons show up here once its tutor adds them."}
               action={
-                <Button asChild size="sm" variant="outline">
+                !edits ? undefined : <Button asChild size="sm" variant="outline">
                   <Link href={courseRoutes.lessons(course.id)}>
                     <BookOpenText className="size-4" /> Add the first lesson
                   </Link>
@@ -106,21 +109,29 @@ export function CourseOverview({ course, props, outline, work, ctx }: CourseOver
             <ol className="space-y-px">
               {outline.map(({ lesson, depth, label }) => {
                 const group = lesson.type === "NONE";
+                const row = (
+                  <>
+                    <span className="text-muted-foreground w-9 shrink-0 font-mono text-xs tabular-nums">{label}</span>
+                    <span className={group ? "text-foreground min-w-0 flex-1 truncate font-semibold" : "text-foreground min-w-0 flex-1 truncate"}>
+                      {lesson.title}
+                    </span>
+                    {!group && lesson.duration ? (
+                      <span className="text-muted-foreground shrink-0 text-xs tabular-nums">{lesson.duration} min</span>
+                    ) : null}
+                  </>
+                );
+                const style = { paddingLeft: `${0.5 + depth * 1.25}rem` };
                 return (
                   <li key={lesson.id}>
-                    <Link
-                      href={courseRoutes.lessons(course.id, lesson.id)}
-                      style={{ paddingLeft: `${0.5 + depth * 1.25}rem` }}
-                      className="hover:bg-muted/60 flex h-9 items-center gap-3 rounded-md pr-2 text-sm"
-                    >
-                      <span className="text-muted-foreground w-9 shrink-0 font-mono text-xs tabular-nums">{label}</span>
-                      <span className={group ? "text-foreground min-w-0 flex-1 truncate font-semibold" : "text-foreground min-w-0 flex-1 truncate"}>
-                        {lesson.title}
-                      </span>
-                      {!group && lesson.duration ? (
-                        <span className="text-muted-foreground shrink-0 text-xs tabular-nums">{lesson.duration} min</span>
-                      ) : null}
-                    </Link>
+                    {edits ? (
+                      <Link href={courseRoutes.lessons(course.id, lesson.id)} style={style} className="hover:bg-muted/60 flex h-9 items-center gap-3 rounded-md pr-2 text-sm">
+                        {row}
+                      </Link>
+                    ) : (
+                      <div style={style} className="flex h-9 items-center gap-3 rounded-md pr-2 text-sm">
+                        {row}
+                      </div>
+                    )}
                   </li>
                 );
               })}
@@ -133,7 +144,7 @@ export function CourseOverview({ course, props, outline, work, ctx }: CourseOver
             <h2 id="work-heading" className="text-foreground text-base font-semibold">
               Tests and assignments
             </h2>
-            <div className="flex gap-3 text-xs">
+            {edits ? <div className="flex gap-3 text-xs">
               <WriteGuard label="New test" as="link">
                 <Link href="/dashboard/tutor-tests/new" className="text-muted-foreground hover:text-foreground hover:underline">
                 New test
@@ -144,7 +155,7 @@ export function CourseOverview({ course, props, outline, work, ctx }: CourseOver
                 New assignment
               </Link>
               </WriteGuard>
-            </div>
+            </div> : null}
           </div>
           {work.length === 0 ? (
             <p className="text-muted-foreground text-sm">No tests or assignments in this course yet.</p>
@@ -153,9 +164,13 @@ export function CourseOverview({ course, props, outline, work, ctx }: CourseOver
               {work.map((w) => (
                 <li key={`${w.kind}-${w.id}`} className="flex items-center gap-3 py-2.5 text-sm">
                   <div className="min-w-0 flex-1">
-                    <Link href={workHref(w)} className="text-foreground block truncate font-medium hover:underline">
-                      {w.title}
-                    </Link>
+                    {edits ? (
+                      <Link href={workHref(w)} className="text-foreground block truncate font-medium hover:underline">
+                        {w.title}
+                      </Link>
+                    ) : (
+                      <span className="text-foreground block truncate font-medium">{w.title}</span>
+                    )}
                     <p className="text-muted-foreground text-xs">
                       {w.kind === "test" ? "Test" : "Assignment"} · due{" "}
                       {formatDate(w.dueDate, ctx, { day: "numeric", month: "short" })}

@@ -127,10 +127,29 @@ export async function practiceForChild(childUserId: string, now: Date) {
       },
     },
   });
-  return courses.map((c) => {
+  // Weak spots too (contracts/practice.md, Draft 3): the student's own, from released marks only.
+  const weak = await Promise.all(courses.map((c) => practiceFocusForStudent(c.id, student.id).then((f) => f.weak)));
+  return courses.map((c, k) => {
     const items = c.practiceSets.flatMap((s) => s.items);
-    return { id: c.id, name: c.name, summary: summarise(items, items.flatMap((i) => i.reviews), now) };
+    return { id: c.id, name: c.name, summary: summarise(items, items.flatMap((i) => i.reviews), now), weak: weak[k] };
   });
+}
+
+/**
+ * A student's weak spots on each course, for a tutor (contracts/practice.md,
+ * Draft 3). Only courses with practice on, and only courses that have some;
+ * null when none of their courses has practice on.
+ */
+export async function weakSpotsForStaff(studentId: string, courses: ReadonlyArray<{ id: string; name: string }>) {
+  const out: Array<{ id: string; name: string; weak: Awaited<ReturnType<typeof practiceFocusForStudent>>["weak"] }> = [];
+  let any = false;
+  for (const c of courses) {
+    if (!(await hasPractice(c.id))) continue;
+    any = true;
+    const { weak } = await practiceFocusForStudent(c.id, studentId);
+    if (weak.length) out.push({ ...c, weak });
+  }
+  return any ? out : null;
 }
 
 /**

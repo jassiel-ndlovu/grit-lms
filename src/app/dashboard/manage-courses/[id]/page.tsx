@@ -5,6 +5,8 @@
  *
  * Lessons are edited on the Lessons view and the course details and
  * enrolment on Settings (`./settings`); CourseFrame links all three.
+ * Staff who may only see the course (`content.view`) get this page alone,
+ * read-only.
  */
 
 import Link from "next/link";
@@ -34,9 +36,10 @@ const DAY = 24 * 60 * 60 * 1000;
 
 export default async function ManageCourseOverviewPage({ params }: PageProps) {
   const { id } = await params;
-  const loaded = await loadTutorCourse(id);
+  // Support staff who may see the course but not edit it get it read-only.
+  const loaded = await loadTutorCourse(id, { seeOnly: true });
   if (!loaded.ok) return <PageMessage breadcrumb={[{ label: "Courses", href: courseRoutes.list }, { label: "Course" }]}>{loaded.message}</PageMessage>;
-  const { course, userId } = loaded;
+  const { course, userId, edits } = loaded;
 
   const [prefs, assignments, alerts] = await Promise.all([
     getUserPreferences(userId),
@@ -106,5 +109,5 @@ export default async function ManageCourseOverviewPage({ params }: PageProps) {
     next ? `${formatDate(next.date, ctx, { weekday: "short", day: "numeric", month: "short" })}, ${time(next.date)} · ${next.title}` : "None in the next 60 days",
   ]);
 
-  return <CourseOverview course={course} props={props} outline={outline} work={work} ctx={ctx} />;
+  return <CourseOverview course={course} props={props} outline={outline} work={work} ctx={ctx} edits={edits} />;
 }

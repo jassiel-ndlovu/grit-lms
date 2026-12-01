@@ -21,6 +21,8 @@ import { StatTile, StatTiles } from "@/components/ui/stat-tile";
 import { Card } from "@/components/ui/card";
 import { EmptyState, Scene } from "@/components/ui/empty-state";
 import { practiceForChild } from "@/features/assessments/practice-queries";
+import { placesForChild } from "@/features/assessments/leaderboard-queries";
+import { WeakSpotList } from "@/features/assessments/components/weak-spots";
 import { notesFromTutors } from "@/features/activity/at-risk";
 import { getChildOverview } from "@/features/activity/child-overview";
 import { FamilyNotes } from "@/features/activity/components/at-risk/views";
@@ -52,7 +54,7 @@ export default async function ChildPage({ params }: { params: Promise<{ userId: 
   const shortDate = (d: Date) => formatDate(d, dateCtx, { weekday: "short", month: "short", day: "numeric" });
 
   const now = new Date();
-  const [overview, attendance, practice, reports, notes, assistant, chats] = await Promise.all([
+  const [overview, attendance, practice, reports, notes, assistant, chats, places] = await Promise.all([
     getChildOverview(child, now),
     getAttendanceHistory({ childUserId: userId }),
     practiceForChild(userId, now),
@@ -60,6 +62,7 @@ export default async function ChildPage({ params }: { params: Promise<{ userId: 
     notesFromTutors(viewer, userId),
     childHasAssistant(viewer, userId),
     childStudyChats(viewer, userId),
+    placesForChild(userId, now),
   ]);
   const courseCount = overview.workspaces.reduce((s, w) => s + w.courses.length, 0);
   const latest = overview.marks[0] ?? null;
@@ -217,7 +220,7 @@ export default async function ChildPage({ params }: { params: Promise<{ userId: 
           <h2 className="text-foreground text-base font-semibold">Practice</h2>
           <Card className="overflow-hidden p-0">
             <ul className="divide-border divide-y">
-              {practice.map(({ id, name, summary }) => (
+              {practice.map(({ id, name, summary, weak }) => (
                 <li key={id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 sm:px-5">
                   <div className="min-w-0 flex-1 basis-48 space-y-0.5">
                     <p className="truncate text-sm font-medium text-foreground">{name}</p>
@@ -231,11 +234,39 @@ export default async function ChildPage({ params }: { params: Promise<{ userId: 
                       {Math.round(summary.accuracy * 100)}% of answers right
                     </span>
                   ) : null}
+                  {weak.length ? (
+                    <div className="basis-full space-y-1 pt-1">
+                      <p className="text-muted-foreground text-xs font-medium">Topics to work on</p>
+                      <WeakSpotList weak={weak} />
+                    </div>
+                  ) : null}
                 </li>
               ))}
             </ul>
           </Card>
-          <p className="text-muted-foreground text-xs">Practice doesn&apos;t count towards marks.</p>
+          <p className="text-muted-foreground text-xs">
+            Practice doesn&apos;t count towards marks. Topics to work on come from practice and marked tests, the same ones {child.name.split(" ")[0]} sees.
+          </p>
+        </section>
+      ) : null}
+
+      {places.length ? (
+        <section className="space-y-4">
+          <h2 className="text-foreground text-base font-semibold">Leaderboards</h2>
+          <Card className="overflow-hidden p-0">
+            <ul className="divide-border divide-y">
+              {places.map((p) => (
+                <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 sm:px-5">
+                  <div className="min-w-0 flex-1 basis-48 space-y-0.5">
+                    <p className="text-foreground truncate text-sm font-medium">{p.title}</p>
+                    {p.detail ? <p className="text-muted-foreground text-xs">{p.detail}</p> : null}
+                  </div>
+                  <span className="text-foreground shrink-0 text-sm font-medium tabular-nums">{p.place}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+          <p className="text-muted-foreground text-xs">Your child&apos;s place on each board their tutors run. You see the place, not the other students.</p>
         </section>
       ) : null}
 
