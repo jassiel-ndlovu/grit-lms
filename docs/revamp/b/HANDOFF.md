@@ -42,8 +42,7 @@ Not done (next batches):
 - Not checked in a browser yet: that needs this branch's Preview and the owner signed in as a Nexa admin.
 
 Blocked on the other agent:
-- A's backend PR #296 (`revamp/a-admin-console`, migration 48) must merge first; this branch contains its tip 7e06679.
-- A's CSV route: `status` comes through as a string where the platform and fee invoice queries take an array, and `held` and `active` aren't in its yes/no list, so those filtered CSVs fail or ignore the filter.
+- A's backend PR #296 (`revamp/a-admin-console`, migration 48) must merge first; this branch contains its tip 1c85cd5.
 
 Questions for the owner: none yet. Checking the pages on the branch Preview needs you to sign in as a Nexa admin.
 
