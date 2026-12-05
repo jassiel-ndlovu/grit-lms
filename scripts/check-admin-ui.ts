@@ -13,8 +13,8 @@ import { csvCell, csvFileName, toCsv } from "../src/components/admin/csv";
 import { canSubmit, confirmMatches, reasonProblem, undoLine, type ActionPreview } from "../src/components/admin/dialog-rules";
 import { attentionItems, type PlatformKpis } from "../src/components/admin/home-rules";
 import { minutesLeft } from "../src/components/admin/impersonation-time";
-import { DUNNING_FILTERS, PLATFORM_INVOICE_FILTERS, RECONCILE_PROBLEM, daysPastDue, endOfDay, moneyExportHref, randToCents, statusOf, yesNo } from "../src/components/admin/money/money-labels";
-import { scheduleWords, untilExclusive } from "../src/components/admin/ops/ops-labels";
+import { DUNNING_FILTERS, PLATFORM_INVOICE_FILTERS, RECONCILE_PROBLEM, daysPastDue, endOfDay, fillBuckets, moneyExportHref, randToCents, saBucket, statusOf, yesNo } from "../src/components/admin/money/money-labels";
+import { scheduleWords, untilExclusive, waitWords } from "../src/components/admin/ops/ops-labels";
 import { ACCOUNT_TABS, ADMIN_SECTIONS, adminPaletteLinks, adminRoutes, adminSectionFor, pickTab } from "../src/components/admin/routes";
 import { hasFilters, readFilters, withFilters } from "../src/components/admin/url-state";
 import { workspaceQueryInput, WORKSPACE_FILTERS } from "../src/components/admin/workspaces/workspace-labels";
@@ -135,10 +135,19 @@ check("days past due", [daysPastDue("2026-12-01T10:00:00Z", Date.parse("2026-12-
 check("unknown status falls back to words", statusOf(RECONCILE_PROBLEM, "NEW_KIND"), { label: "new kind", tone: "neutral" });
 check("home failed payments link opens the failed list", attentionItems({ ...zero, failedPayments7d: { count: 2, cents: 1 } })[0].href, `${adminRoutes.payments}?status=FAILED`);
 
+check("SA bucket is UTC+2", [saBucket(new Date("2026-11-30T22:30:00Z"), "day"), saBucket(new Date("2026-11-30T22:30:00Z"), "month")], ["2026-12-01", "2026-12"]);
+check(
+  "fill buckets: zeros between, across a year end",
+  fillBuckets([{ bucket: "2026-11", n: 5 }], new Date("2026-10-15T00:00:00Z"), new Date("2027-01-10T00:00:00Z"), "month", (bucket) => ({ bucket, n: 0 })).map((b) => `${b.bucket}:${b.n}`),
+  ["2026-10:0", "2026-11:5", "2026-12:0", "2027-01:0"],
+);
+check("fill buckets: days", fillBuckets([], new Date("2026-12-01T10:00:00Z"), new Date("2026-12-03T10:00:00Z"), "day", (bucket) => ({ bucket })).length, 3);
+
 // --- Money dialogs and operations ------------------------------------------
 check("rand to cents", [randToCents("1250"), randToCents("1 250,50"), randToCents("R99.9"), randToCents("12.345"), randToCents(""), randToCents("abc")], [125000, 125050, 9990, null, null, null]);
 check("until is the next midnight", [untilExclusive("2026-12-05"), untilExclusive(undefined)], ["2026-12-06T00:00:00.000Z", undefined]);
 check("schedule in words", [scheduleWords("*/5 * * * *"), scheduleWords("0 * * * *"), scheduleWords("30 0 * * *"), scheduleWords("0 9 * * 1")], ["every 5 minutes", "hourly at :00", "daily at 00:30 UTC", "0 9 * * 1"]);
+check("wait in words", [waitWords(45), waitWords(200), waitWords(18603)], ["45 minutes", "3 hours", "13 days"]);
 check("section of an ops page", adminSectionFor("/dashboard/admin/ops/emails")?.key, "ops");
 check("every ops failure on the home page links somewhere", attentionItems({ ...zero, jobFailures24h: 1, emailFailures24h: 1, webhookFailures24h: 1, providerEventFailures24h: 1 }).every((a) => a.href !== null), true);
 

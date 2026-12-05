@@ -141,7 +141,7 @@ function MarkFeePaid({ inv }: { inv: FeeInvoiceFacts }) {
         const after = cents >= owing ? "paid" : `open, ${formatRand(owing - cents)} still owing`;
         return {
           changes: [
-            { label: "Paid outside Nexa", before: null, after: `${formatRand(cents)} by ${method.toLowerCase()} on ${on}` },
+            { label: "Paid outside Nexa", before: null, after: `${formatRand(cents)} by ${method === "EFT" ? "EFT" : method === "CASH" ? "cash" : "other means"} on ${on}` },
             { label: "Invoice", before: `open, ${formatRand(owing)} owing`, after },
           ],
           undoable: false,

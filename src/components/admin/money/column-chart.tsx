@@ -8,8 +8,9 @@
  * every column (its hit area is the whole slot), and no legend because
  * the section title names the one series. The page puts a table of the
  * same values beside it, so the tooltip never gates a number.
- * Colour is --chart-1, checked against both surfaces with the dataviz
- * validator (light and dark pass).
+ * Colour is the theme's --chart-1 (#2563eb, passes the dataviz validator
+ * on white). Dark mode mixes it 12% toward black (#6ea8fe → #5c8dd6), since
+ * the dark token is above the validator's lightness band on #191919.
  */
 
 import * as React from "react";
@@ -93,7 +94,7 @@ export function ColumnChart({ label, points, tick = compactRand }: { label: stri
           const d = h <= 0 ? "" : `M${x},${top + h} V${top + r} Q${x},${top} ${x + r},${top} H${x + col - r} Q${x + col},${top} ${x + col},${top + r} V${top + h} Z`;
           return (
             <g key={p.key}>
-              {d ? <path d={d} fill="var(--chart-1)" opacity={hover === null || hover === i ? 1 : 0.55} /> : null}
+              {d ? <path d={d} className="fill-[var(--chart-1)] dark:fill-[color-mix(in_oklab,var(--chart-1)_88%,black)]" opacity={hover === null || hover === i ? 1 : 0.55} /> : null}
               {i % every === 0 || i === last ? (
                 <text x={PAD.left + i * slot + slot / 2} y={H - 6} textAnchor="middle" className="fill-muted-foreground text-[10px]">
                   {p.label}

@@ -10,7 +10,7 @@ import Link from "next/link";
 import { AdminFrame } from "@/components/admin/admin-frame";
 import { MiniTable } from "@/components/admin/mini-table";
 import { Day } from "@/components/admin/money/money-bits";
-import { EMAIL_STATUS, scheduleWords } from "@/components/admin/ops/ops-labels";
+import { EMAIL_STATUS, scheduleWords, waitWords } from "@/components/admin/ops/ops-labels";
 import { requireAdminPage } from "@/components/admin/require-admin";
 import { adminRoutes } from "@/components/admin/routes";
 import { PageSection } from "@/components/shell/page-frame";
@@ -22,14 +22,18 @@ export const metadata = { title: "Platform health · Nexa admin" };
 export default async function OpsPage() {
   const { ctx } = await requireAdminPage(adminRoutes.ops);
   const [jobs, email, drift] = await Promise.all([adminJobHealth(), adminEmailHealth(), adminServiceDrift()]);
-  const stale = jobs.filter((j) => j.stale).length;
+  const stale = jobs.filter((j) => j.stale && j.lastRunAt).length;
+  const never = jobs.filter((j) => !j.lastRunAt).length;
   const oldestMin = email.oldestQueuedAt ? Math.round((Date.now() - new Date(email.oldestQueuedAt).getTime()) / 60_000) : null;
 
   return (
     <AdminFrame section="ops" title="Platform health" description="Scheduled jobs, the email queue, and whether the service catalogue in the database matches the code.">
       <PageSection
         title="Scheduled jobs"
-        description={stale ? `${stale} ${stale === 1 ? "job hasn't" : "jobs haven't"} succeeded on time.` : "Every job succeeded on time."}
+        description={[
+          stale ? `${stale} ${stale === 1 ? "job hasn't" : "jobs haven't"} succeeded on time.` : "No job is late.",
+          never ? `${never} never ran against this database.` : "",
+        ].filter(Boolean).join(" ")}
         actions={<Link className="text-sm hover:underline" href={adminRoutes.jobs}>All runs</Link>}
       >
         <MiniTable
@@ -42,7 +46,7 @@ export default async function OpsPage() {
             cells: [
               <Link key="j" className="hover:underline" href={`${adminRoutes.jobs}?job=${encodeURIComponent(j.job)}`}><code className="text-xs">{j.job}</code></Link>,
               <span key="s" className="text-xs" title={j.schedule}>{scheduleWords(j.schedule)}</span>,
-              j.stale ? <StatusChip key="st" tone="danger">Late</StatusChip> : <StatusChip key="st" tone="success">On time</StatusChip>,
+              !j.lastRunAt ? <StatusChip key="st">Never run</StatusChip> : j.stale ? <StatusChip key="st" tone="danger">Late</StatusChip> : <StatusChip key="st" tone="success">On time</StatusChip>,
               <Day key="ok" iso={j.lastOkAt} ctx={ctx} time />,
               j.runs24h,
               j.failures24h ? <Link key="f" className="text-destructive hover:underline" href={`${adminRoutes.jobs}?job=${encodeURIComponent(j.job)}&ok=no`}>{j.failures24h}</Link> : 0,
@@ -54,7 +58,7 @@ export default async function OpsPage() {
 
       <PageSection
         title="Email, last 24 hours"
-        description={oldestMin !== null && oldestMin > 10 ? `The oldest queued email has waited ${oldestMin} minutes.` : "Nothing is stuck in the queue."}
+        description={oldestMin !== null && oldestMin > 10 ? `The oldest queued email has waited ${waitWords(oldestMin)}.` : "Nothing is stuck in the queue."}
         actions={<Link className="text-sm hover:underline" href={adminRoutes.emails}>Email queue</Link>}
       >
         <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">

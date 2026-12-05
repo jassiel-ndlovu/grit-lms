@@ -40,7 +40,7 @@ Done:
 Not done (next batches):
 - **More money actions:** platform invoice create, edit, issue, reissue and send; credit note and offsite payment voids; discount code edit and reactivate; usage caps (A's batch 4 caps panel). The existing billing admin pages keep their own actions meanwhile.
 - **Extra scope the owner added on 5 Dec:** staff roles and two-person approvals, admin sign-in rules, workspace caps panel, feature flags, closed billing periods, VAT and numbering, announcements (shell banner), abuse and rate limits, AI usage, data requests, retention and legal holds, support inbox timers. Each needs A's actions first.
-- Not checked in a browser yet: that needs this branch's Preview and the owner signed in as a Nexa admin.
+- Checked on the branch Preview (signed in as a Nexa admin): every console list, the account and workspace pages with all tabs, fee invoice and payment pages, revenue charts, and a fee invoice dialog opened without submitting. Not tried there: submitting any action or CSV export, since each writes an audit row to the Preview database.
 
 Blocked on the other agent:
 - A's backend PR #296 (`revamp/a-admin-console`, migration 48) must merge first; this branch contains its tip 1c85cd5.

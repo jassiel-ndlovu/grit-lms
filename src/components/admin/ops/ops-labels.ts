@@ -71,3 +71,10 @@ export function scheduleWords(cron: string): string {
   if (/^\d+$/.test(m) && /^\d+$/.test(h) && dom === "*" && mon === "*" && dow === "*") return `daily at ${h.padStart(2, "0")}:${m.padStart(2, "0")} UTC`;
   return cron;
 }
+
+/** 45 → "45 minutes", 200 → "3 hours", 18603 → "13 days". */
+export function waitWords(minutes: number): string {
+  if (minutes < 120) return `${minutes} minutes`;
+  if (minutes < 48 * 60) return `${Math.round(minutes / 60)} hours`;
+  return `${Math.round(minutes / 1440)} days`;
+}

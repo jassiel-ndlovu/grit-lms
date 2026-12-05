@@ -9,7 +9,7 @@ import { AdminFrame } from "@/components/admin/admin-frame";
 import { MiniTable } from "@/components/admin/mini-table";
 import { ColumnChart, type ColumnPoint } from "@/components/admin/money/column-chart";
 import { Rand } from "@/components/admin/money/money-bits";
-import { endOfDay, moneyExportHref } from "@/components/admin/money/money-labels";
+import { endOfDay, fillBuckets, moneyExportHref, saBucket } from "@/components/admin/money/money-labels";
 import { requireAdminPage } from "@/components/admin/require-admin";
 import { adminRoutes } from "@/components/admin/routes";
 import { readFilters, type RawParams } from "@/components/admin/url-state";
@@ -58,25 +58,36 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
   ]);
 
   const series = mrr.series;
-  const now = series[series.length - 1];
-  const prev = series[series.length - 2];
+  // The headline figures use the last full month; the month in progress
+  // would show as a drop to nothing. The chart still shows it, marked "so far".
+  const thisMonth = saBucket(new Date(), "month");
+  const full = series.filter((m) => m.month < thisMonth);
+  const now = full[full.length - 1];
+  const prev = full[full.length - 2];
   const change = now && prev ? now.mrrCents - prev.mrrCents : 0;
+  const nowName = now ? monthName(now.month, "long") : "";
 
   const mrrPoints: ColumnPoint[] = series.map((m) => ({
     key: m.month,
     label: monthName(m.month, "short"),
     value: m.mrrCents,
-    title: monthName(m.month, "long"),
+    title: `${monthName(m.month, "long")}${m.month === thisMonth ? " (so far)" : ""}`,
     valueText: formatRand(m.mrrCents),
     details: [`${m.workspaces} paying workspaces`, `New ${formatRand(m.newCents)}`, `Churned ${formatRand(m.churnedCents)}`],
   }));
 
+  const nowMs = Date.now();
+  const rangeFrom = f.from ? new Date(`${f.from}T00:00:00+02:00`) : new Date(nowMs - 30 * 86_400_000);
+  const rangeTo = f.to ? new Date(`${f.to}T23:59:59+02:00`) : new Date(nowMs);
+  const buckets = collections.error
+    ? []
+    : fillBuckets(collections.rows, rangeFrom, rangeTo, groupBy, (bucket) => ({ bucket, platformCents: 0, feesCents: 0, commissionCents: 0, refundsCents: 0, offsiteCents: 0 }));
   const inOf = (c: (typeof collections.rows)[number]) => c.platformCents + c.feesCents + c.offsiteCents;
   const totals = collections.rows.reduce(
     (t, c) => ({ in: t.in + inOf(c), refunds: t.refunds + c.refundsCents, commission: t.commission + c.commissionCents }),
     { in: 0, refunds: 0, commission: 0 },
   );
-  const collPoints: ColumnPoint[] = collections.rows.map((c) => ({
+  const collPoints: ColumnPoint[] = buckets.map((c) => ({
     key: c.bucket,
     label: groupBy === "month" ? monthName(c.bucket, "short") : dayName(c.bucket),
     value: inOf(c),
@@ -88,10 +99,10 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
   return (
     <AdminFrame section="money" title="Revenue" description="What workspaces pay Nexa each month, and all money in and out. Days and months are South African time.">
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Figure label="Recurring per month" value={formatRand(mrr.currentCents)} note={prev ? `${change >= 0 ? "Up" : "Down"} ${formatRand(Math.abs(change))} on last month` : undefined} />
-        <Figure label="Paying workspaces" value={(now?.workspaces ?? 0).toLocaleString("en-ZA")} />
-        <Figure label="New this month" value={formatRand(now?.newCents ?? 0)} />
-        <Figure label="Churned this month" value={formatRand(now?.churnedCents ?? 0)} />
+        <Figure label={`Recurring, ${nowName}`} value={formatRand(now?.mrrCents ?? 0)} note={prev ? `${change >= 0 ? "Up" : "Down"} ${formatRand(Math.abs(change))} on ${monthName(prev.month, "long")}` : undefined} />
+        <Figure label={`Paying workspaces, ${nowName}`} value={(now?.workspaces ?? 0).toLocaleString("en-ZA")} />
+        <Figure label={`New, ${nowName}`} value={formatRand(now?.newCents ?? 0)} />
+        <Figure label={`Churned, ${nowName}`} value={formatRand(now?.churnedCents ?? 0)} />
       </div>
 
       <FilterBar
@@ -125,7 +136,7 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
             empty="No paid invoices yet."
             rows={[...series].reverse().map((m) => ({
               key: m.month,
-              cells: [monthName(m.month, "long"), <Rand key="m" cents={m.mrrCents} />, m.workspaces, <Rand key="n" cents={m.newCents} dash />, <Rand key="c" cents={m.churnedCents} dash />],
+              cells: [`${monthName(m.month, "long")}${m.month === thisMonth ? " (so far)" : ""}`, <Rand key="m" cents={m.mrrCents} />, m.workspaces, <Rand key="n" cents={m.newCents} dash />, <Rand key="c" cents={m.churnedCents} dash />],
             }))}
           />
         </details>

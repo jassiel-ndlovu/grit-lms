@@ -195,3 +195,29 @@ export function randToCents(s: string): number | null {
   if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
   return Math.round(Number(t) * 100);
 }
+
+/** "2026-12-05" (day) or "2026-12" (month) for an instant, in South African time (UTC+2, as A's buckets). */
+export function saBucket(d: Date, groupBy: "day" | "month"): string {
+  const t = new Date(d.getTime() + 2 * 3_600_000).toISOString();
+  return groupBy === "month" ? t.slice(0, 7) : t.slice(0, 10);
+}
+
+/**
+ * Every day or month from `from` to `to`, with A's buckets where they exist
+ * and zeros elsewhere, so the time axis is even. At most 400 buckets.
+ */
+export function fillBuckets<T extends { bucket: string }>(rows: T[], from: Date, to: Date, groupBy: "day" | "month", zero: (bucket: string) => T): T[] {
+  const have = new Map(rows.map((r) => [r.bucket, r]));
+  const out: T[] = [];
+  const last = saBucket(to, groupBy);
+  let cur = saBucket(from, groupBy);
+  while (cur <= last && out.length < 400) {
+    out.push(have.get(cur) ?? zero(cur));
+    if (groupBy === "day") cur = new Date(Date.parse(`${cur}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    else {
+      const [y, m] = cur.split("-").map(Number);
+      cur = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+    }
+  }
+  return out;
+}
