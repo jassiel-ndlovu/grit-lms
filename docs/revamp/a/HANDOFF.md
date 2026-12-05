@@ -3,6 +3,28 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
+## 2026-12-05 Admin console batch 5, trust and safety, `revamp/a-admin-safety`
+
+**Production:** #300 merged. `51_admin_usage` was then applied to production with the owner's OK. First the backup branch `backup-admin-usage-20261205` was taken; `migrate status` showed only 51 pending. Production is up to date.
+
+**Done (contract 8.9 and 8.10, as built in 8.10a):**
+- **Sign-in abuse:**
+  - Better Auth hooks log sign-ins, failures and sign-ups as `AuthEvent` rows, with a keyed hash of what was typed instead of the email or username.
+  - Blocked IPs and ranges are refused on sign-in, sign-up and callback paths.
+  - 10 failures for one identifier in 15 minutes lock the account for 30 minutes (`User.lockedUntil`). Admins can lock and unlock too.
+  - The housekeeping job clears IPs and user agents after 30 days.
+- **Admin calls:** auth event feed (CSV `auth-events`), sign-up velocity, IP blocks, account locks, flagged study chats, and an audited read of a whole chat.
+- **Announcements:** banners with persona, workspace, branch and plan targets, a schedule, and dismissals. MAINTENANCE can't be closed. B's shell calls `getActiveAnnouncements`.
+- **Migration** `52_admin_safety`, additive.
+
+**Next:** batch 6, privacy and support (data requests, retention and legal holds, support, the real account merge).
+
+**Blocked on the other agent:** B's shell banner and safety screens are built against 8.10a.
+
+**Questions for the owner:**
+- OK to apply `52_admin_safety` to production right after the merge, as before?
+- The lockout counts failures per identifier only, not per IP. Add a per-IP limit later if the sign-up velocity view shows spraying?
+
 ## 2026-12-05 Admin console batch 4, usage, `revamp/a-admin-usage`
 
 **Production:** #299 merged. `50_admin_books` was then applied to production with the owner's OK. First the backup branch `backup-admin-books-20261205` was taken; `migrate status` showed only 50 pending. Production is up to date.

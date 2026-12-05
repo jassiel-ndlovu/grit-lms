@@ -18,6 +18,8 @@ import { nextInvoiceNumber } from "../src/features/payments/settlement-rules";
 import { adminCapActive, aiSpendCents, blockingCap, effectiveCaps, type CapRow } from "../src/features/billing/cap-rules";
 import { flagBucket, flagDecision } from "../src/features/billing/flags";
 import { createHash } from "node:crypto";
+import { identifierHash, ipBlocked, ipFromHeaders, isLocked, normaliseCidr, shouldLock, LOCK_THRESHOLD } from "../src/features/auth/abuse-core";
+import { announcementProblem, announcementStatus, dismissibleFor, safeLink, targetMatches } from "../src/features/notifications/announcements/core";
 import {
   addMonths, agingBucket, compareSettlementDay, dayBounds, dayValue, grossChurnBps, invoiceNumberGaps, jhbDay, jhbMonth, monthEnd, monthStart,
   mrrFromLines, nrrBps, periodCloseProblem, periodIsClosed, revenueMovements,
@@ -239,6 +241,37 @@ check("override decides", [flagDecision({ killed: false, rolloutBps: 0 }, true, 
 check("rollout 0 and 100%", [flagDecision({ killed: false, rolloutBps: 0 }, null, "k", "w").on, flagDecision({ killed: false, rolloutBps: 10_000 }, null, "k", "w").on], [false, true]);
 const share = Array.from({ length: 2000 }, (_, i) => flagDecision({ killed: false, rolloutBps: 2_500 }, null, "k", `ws${i}`).on).filter(Boolean).length;
 check("a 25% rollout reaches about a quarter", share > 400 && share < 600, true);
+
+/* Sign-in abuse (8.10) */
+check("lock at the threshold", [shouldLock(LOCK_THRESHOLD - 1), shouldLock(LOCK_THRESHOLD)], [false, true]);
+check("locked only while in the future", [isLocked(null), isLocked(new Date(Date.now() + 60_000)), isLocked(new Date(Date.now() - 60_000))], [false, true, false]);
+check("identifier hash ignores case and spaces", identifierHash(" A@B.com ", "s") === identifierHash("a@b.com", "s"), true);
+check("identifier hash is keyed", identifierHash("a@b.com", "s") === identifierHash("a@b.com", "t"), false);
+check("identifier hash never holds the identifier", identifierHash("a@b.com", "s").includes("a@b"), false);
+check("blocked range", [ipBlocked("203.0.113.9", ["203.0.113.0/24"]), ipBlocked("203.0.114.9", ["203.0.113.0/24"]), ipBlocked("10.0.0.1", ["10.0.0.1"])], [true, false, true]);
+check("nothing blocked: never blocked", [ipBlocked("1.2.3.4", []), ipBlocked(null, ["1.2.3.4"])], [false, false]);
+check("normalise cidr", [normaliseCidr(" 203.0.113.0/24 "), normaliseCidr("10.0.0.1"), normaliseCidr("::1/128")], ["203.0.113.0/24", "10.0.0.1", "::1/128"]);
+check("refuse bad cidr and /0", [normaliseCidr("0.0.0.0/0"), normaliseCidr("1.2.3.4/33"), normaliseCidr("nope"), normaliseCidr("1.2.3.4/x")], [null, null, null, null]);
+check("ip from headers", [ipFromHeaders(new Headers({ "x-forwarded-for": "1.1.1.1, 2.2.2.2" })), ipFromHeaders(new Headers({ "x-real-ip": "3.3.3.3" })), ipFromHeaders(new Headers())], ["1.1.1.1", "3.3.3.3", null]);
+
+/* Announcements (8.9) */
+const aud = { persona: "staff", workspaceIds: ["w1"], branchIds: ["b1"], tierKeys: ["PRO"] };
+const none = { personas: [], workspaceIds: [], branchIds: [], tierKeys: [] };
+check("empty targets match everyone", targetMatches(none, aud), true);
+check("targets combine with AND", [targetMatches({ ...none, personas: ["staff"], workspaceIds: ["w1"] }, aud), targetMatches({ ...none, personas: ["staff"], workspaceIds: ["w2"] }, aud)], [true, false]);
+check("any match within a target", targetMatches({ ...none, tierKeys: ["CORE", "PRO"] }, aud), true);
+check("persona miss", targetMatches({ ...none, personas: ["learner", "guardian"] }, aud), false);
+const at0 = new Date("2026-12-05T10:00:00Z"), hr = (n: number) => new Date(at0.getTime() + n * 3_600_000);
+check("announcement status", [announcementStatus({ startsAt: hr(1), endsAt: hr(2), archivedAt: null }, at0), announcementStatus({ startsAt: hr(-1), endsAt: hr(1), archivedAt: null }, at0), announcementStatus({ startsAt: hr(-2), endsAt: at0, archivedAt: null }, at0), announcementStatus({ startsAt: hr(-1), endsAt: hr(1), archivedAt: at0 }, at0)], ["scheduled", "live", "ended", "archived"]);
+check("safe links", [safeLink(null), safeLink("/dashboard"), safeLink("//evil.example"), safeLink("https://x.example"), safeLink("http://x.example"), safeLink("javascript:alert(1)")], [true, true, false, true, false, false]);
+check("announcement problems", [
+  announcementProblem({ startsAt: hr(0), endsAt: hr(1), personas: ["staff"] }),
+  announcementProblem({ startsAt: hr(1), endsAt: hr(1), personas: [] }),
+  announcementProblem({ startsAt: hr(0), endsAt: hr(24 * 400), personas: [] }),
+  announcementProblem({ startsAt: hr(0), endsAt: hr(1), linkUrl: "http://x", personas: [] }),
+  announcementProblem({ startsAt: hr(0), endsAt: hr(1), personas: ["robot"] }),
+], [null, "It must end after it starts", "At most a year long", "The link must be an https address or a path in the app", "Unknown audience"]);
+check("maintenance can't be closed", [dismissibleFor("MAINTENANCE", true), dismissibleFor("INFO", true), dismissibleFor("WARNING", false)], [false, true, false]);
 
 /* Impersonation cookie */
 const signed = signCookieValue("token123", "secret");
