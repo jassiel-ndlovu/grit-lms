@@ -49,7 +49,8 @@ async function freeUsername(tx: Tx, wanted: string | undefined, fullName: string
   return pickUsername(base, taken);
 }
 
-async function setCode(tx: Tx, userId: string, now: Date) {
+/** A new one-time sign-in code: the old password and code stop working. Also used by the admin console. */
+export async function setCode(tx: Tx, userId: string, now: Date) {
   const code = newSignInCode();
   const hash = await bcrypt.hash(normaliseCode(code), ROUNDS);
   await tx.user.update({ where: { id: userId }, data: { password: hash, mustChangePassword: true, initialCodeExpiresAt: new Date(now.getTime() + CODE_DAYS * DAY) } });

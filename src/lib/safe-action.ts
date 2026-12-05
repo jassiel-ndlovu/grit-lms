@@ -36,12 +36,13 @@ import { getViewer, requireViewer, ViewerError } from "@/lib/viewer";
 import { UserError } from "@/lib/user-error";
 import { BillingError } from "@/features/billing/errors";
 import { ProviderError } from "@/features/payments/provider/types";
+import { recordImpersonatedAction } from "@/features/admin/console/impersonation";
 
 /**
  * Base client — no auth. Use for actions that should be callable by anyone
  * (e.g. password reset request).
  */
-export const actionClient = createSafeActionClient({
+const baseClient = createSafeActionClient({
   handleServerError(e) {
     if (e instanceof AuthError) {
       return e.message;
@@ -67,6 +68,16 @@ export const actionClient = createSafeActionClient({
     console.error("[safe-action] unexpected error:", e);
     return "That didn't work, and it isn't something you did. Try again in a minute. If it keeps happening, report it from Help.";
   },
+});
+
+/**
+ * Every client below starts here. While a Nexa admin views as someone
+ * (docs/revamp/contracts/admin.md 3.6), each action writes an audit row
+ * stamped with the admin's id.
+ */
+export const actionClient = baseClient.use(async ({ next, clientInput }) => {
+  await recordImpersonatedAction(clientInput);
+  return next();
 });
 
 /**
