@@ -304,6 +304,9 @@ export type DiscountCodeInput = {
   endsAt?: string | null;
   maxRedemptions?: number | null;
   durationPeriods?: number | null;
+  /** Admin console (contracts/admin.md 4.1): only these workspaces (empty: any), and uses per workspace. */
+  workspaceIds?: string[];
+  maxPerWorkspace?: number | null;
 };
 
 /** A Nexa discount code for workspace bills. Codes are stored upper case. */
@@ -324,6 +327,7 @@ export async function createDiscountCode(actor: Actor, input: DiscountCodeInput)
         scope: input.scope, scopeTierKey: input.scopeTierKey ?? null, scopeServiceKey: input.scopeServiceKey ?? null,
         startsAt: new Date(input.startsAt), endsAt: input.endsAt ? new Date(input.endsAt) : null,
         maxRedemptions: input.maxRedemptions ?? null, durationPeriods: input.durationPeriods ?? null,
+        workspaceIds: input.workspaceIds ?? [], maxPerWorkspace: input.maxPerWorkspace ?? null,
         createdByUserId: actor.userId,
       },
     });

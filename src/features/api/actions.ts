@@ -13,6 +13,7 @@ import type { Viewer } from "@/lib/viewer";
 
 import { API_SCOPES, SCOPE_LABEL, WEBHOOK_EVENTS } from "./api-math";
 import * as m from "./manage";
+import { refuseWhileImpersonating } from "@/features/admin/console/impersonation";
 
 const id = z.string().min(1).max(64);
 const v = (ctx: unknown) => (ctx as { viewer: Viewer }).viewer;
@@ -32,7 +33,10 @@ export const listApiKeysAction = viewerActionClient.schema(z.object({})).action(
 
 export const createApiKeyAction = writableViewerActionClient
   .schema(z.object({ name: z.string().max(80), scopes: z.array(z.string()).min(1).max(API_SCOPES.length), expiresInDays: z.number().int().nullable().optional() }))
-  .action(async ({ parsedInput, ctx }) => done(await m.createApiKey(v(ctx), parsedInput)));
+  .action(async ({ parsedInput, ctx }) => {
+    await refuseWhileImpersonating();
+    return done(await m.createApiKey(v(ctx), parsedInput));
+  });
 
 export const revokeApiKeyAction = writableViewerActionClient
   .schema(z.object({ id }))

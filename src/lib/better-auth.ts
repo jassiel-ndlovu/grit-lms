@@ -28,7 +28,7 @@ import bcrypt from "bcryptjs";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
-import { APIError } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { twoFactor, username } from "better-auth/plugins";
 
@@ -77,6 +77,9 @@ async function stampEmailVerified(user: { id: string; emailVerified?: boolean | 
   if (user.emailVerified) await prisma.user.updateMany({ where: { id: user.id, emailVerified: null }, data: { emailVerified: new Date() } });
 }
 
+/** Better Auth paths refused during impersonation. */
+const IMPERSONATION_BLOCKED = ["/change-password", "/set-password", "/change-email", "/update-user", "/delete-user", "/two-factor", "/revoke-sessions", "/revoke-other-sessions", "/link-social", "/unlink-account"];
+
 export const betterAuthInstance = betterAuth({
   appName: "Nexa",
   baseURL: isPreview ? { allowedHosts: PREVIEW_HOSTS, fallback: appUrl } : appUrl,
@@ -108,7 +111,11 @@ export const betterAuthInstance = betterAuth({
         },
         // A sign-in code from a tutor stops working after 14 days unless the user chose a password.
         before: async (session) => {
-          const u = await prisma.user.findUnique({ where: { id: session.userId }, select: { mustChangePassword: true, initialCodeExpiresAt: true, deletionRequestedAt: true, deletedAt: true } });
+          const u = await prisma.user.findUnique({ where: { id: session.userId }, select: { mustChangePassword: true, initialCodeExpiresAt: true, deletionRequestedAt: true, deletedAt: true, suspendedAt: true, suspendedUntil: true } });
+          // Paused by Nexa (contracts/admin.md 3.3). An impersonation session is made directly, not through here.
+          if (u?.suspendedAt && (!u.suspendedUntil || u.suspendedUntil > new Date())) {
+            throw new APIError("FORBIDDEN", { message: "This account is paused. Contact support." });
+          }
           if (u?.deletedAt || u?.deletionRequestedAt) {
             throw new APIError("FORBIDDEN", { message: "This account is being deleted. Use the link in the email we sent to cancel." });
           }
@@ -165,8 +172,20 @@ export const betterAuthInstance = betterAuth({
   },
   socialProviders: google ? { google: { ...google, prompt: "select_account", disableSignUp: authProvider() !== "better-auth" } } : {},
   session: {
+    // Set while a Nexa admin views as this person (contracts/admin.md 3.6).
+    additionalFields: { impersonatedBy: { type: "string", required: false, input: false } },
     expiresIn: 60 * 60 * 24 * 30,
     updateAge: 60 * 60 * 24,
+  },
+  hooks: {
+    // While a Nexa admin views as someone, their password, email, two-factor and account can't change (contracts/admin.md 3.6).
+    before: createAuthMiddleware(async (ctx) => {
+      if (!IMPERSONATION_BLOCKED.some((p) => ctx.path === p || ctx.path.startsWith(`${p}/`))) return;
+      const s = await getSessionFromCtx(ctx).catch(() => null);
+      if ((s?.session as { impersonatedBy?: string | null } | undefined)?.impersonatedBy) {
+        throw new APIError("FORBIDDEN", { message: "Not while viewing as someone else." });
+      }
+    }),
   },
   rateLimit: {
     enabled: true,
