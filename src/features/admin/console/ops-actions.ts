@@ -9,7 +9,7 @@ import type { Prisma } from "@/generated/prisma";
 import { prisma } from "@/lib/db";
 import { sendQueuedNow } from "@/lib/email/queue";
 
-import { audit, id, reason, TX, writeClient, type Admin } from "./client";
+import { type Admin, audit, id, opsClient, reason, TX } from "./client";
 import { AdminError } from "./core";
 
 function done<T>(r: T): T {
@@ -22,7 +22,7 @@ function done<T>(r: T): T {
  * a SENT one is copied under a new key. Sign-in mail (priority AUTH) is never
  * resent: its link has been removed from the row; the person asks again.
  */
-export const adminResendEmail = writeClient
+export const adminResendEmail = opsClient
   .schema(z.object({ id, reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -49,7 +49,7 @@ export const adminResendEmail = writeClient
   });
 
 /** Stops queued mail: one row, or every queued row to an address. */
-export const adminSuppressEmail = writeClient
+export const adminSuppressEmail = opsClient
   .schema(z.union([
     z.object({ id, reason }),
     z.object({ to: z.string().trim().toLowerCase().email().max(254), reason }),
@@ -69,7 +69,7 @@ export const adminSuppressEmail = writeClient
   });
 
 /** Puts a failed outgoing webhook back in the queue; the webhooks job sends it within minutes. */
-export const adminRetryWebhookDelivery = writeClient
+export const adminRetryWebhookDelivery = opsClient
   .schema(z.object({ id, reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -85,7 +85,7 @@ export const adminRetryWebhookDelivery = writeClient
   });
 
 /** Clears a sign-in throttle row, so a locked-out person can try again now. */
-export const adminClearRateLimit = writeClient
+export const adminClearRateLimit = opsClient
   .schema(z.object({ id, reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;

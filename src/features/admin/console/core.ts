@@ -15,7 +15,9 @@ import type { Permission } from "@/lib/viewer-core";
 /* Errors                                                                    */
 /* ------------------------------------------------------------------------- */
 
-export type AdminErrorCode = "NOT_FOUND" | "FORBIDDEN" | "CONFIRM_MISMATCH" | "CONFLICT" | "INVALID" | "DISABLED";
+export type AdminErrorCode =
+  | "NOT_FOUND" | "FORBIDDEN" | "CONFIRM_MISMATCH" | "CONFLICT" | "INVALID" | "DISABLED"
+  | "REAUTH_REQUIRED" | "IP_NOT_ALLOWED" | "APPROVAL_REQUIRED" | "PERIOD_CLOSED" | "LEGAL_HOLD";
 
 /** Shown to the admin as "CODE: message" (contracts/admin.md 1). */
 export class AdminError extends UserError {
@@ -26,27 +28,137 @@ export class AdminError extends UserError {
 }
 
 /* ------------------------------------------------------------------------- */
-/* Permission levels                                                         */
+/* Permissions and admin sign-in rules (contracts/admin.md 1, 8.1, 8.2)      */
 /* ------------------------------------------------------------------------- */
 
-export type AdminLevel = "read" | "write" | "destructive" | "impersonate";
+export type AdminPermission = Extract<Permission, `admin.${string}`>;
 
-const LEVEL_PERMISSION: Record<AdminLevel, Permission> = {
-  read: "admin.console",
-  write: "admin.console",
-  destructive: "admin.override",
-  impersonate: "admin.impersonate",
-};
-
-/** True when this viewer may act at this level. Every level also needs the NEXA_ADMIN platform role and no impersonation in progress. */
-export function adminLevelAllowed(
+/** True when this viewer may make this console call. Every call also needs NEXA_ADMIN, admin.console and no impersonation in progress. */
+export function adminAllowed(
   viewer: { user: { platformRole: string }; permissions: readonly Permission[]; impersonatedBy: unknown },
-  level: AdminLevel,
+  permission: AdminPermission,
 ): boolean {
   if (viewer.user.platformRole !== "NEXA_ADMIN") return false;
   if (viewer.impersonatedBy) return false;
   if (!viewer.permissions.includes("admin.console")) return false;
-  return viewer.permissions.includes(LEVEL_PERMISSION[level]);
+  return viewer.permissions.includes(permission);
+}
+
+/** Parses an IPv4 or IPv6 address to a number and its bit width, or null. IPv4-mapped IPv6 is read as IPv4. */
+export function parseIp(raw: string): { value: bigint; bits: 32 | 128 } | null {
+  let ip = raw.trim();
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (mapped) ip = mapped[1];
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(ip)) {
+    const parts = ip.split(".").map(Number);
+    if (parts.some((n) => n > 255)) return null;
+    return { value: parts.reduce((acc, n) => (acc << BigInt(8)) + BigInt(n), BigInt(0)), bits: 32 };
+  }
+  if (!ip.includes(":") || !/^[0-9a-f:]+$/i.test(ip)) return null;
+  const halves = ip.split("::");
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return null;
+  const groups = [...head, ...Array(halves.length === 2 ? missing : 0).fill("0"), ...tail];
+  if (groups.some((g) => g.length === 0 || g.length > 4)) return null;
+  return { value: groups.reduce((acc, g) => (acc << BigInt(16)) + BigInt(parseInt(g, 16)), BigInt(0)), bits: 128 };
+}
+
+/**
+ * True when `ip` is inside one of the comma-separated CIDR ranges (a bare
+ * address is a /32 or /128). An empty list allows everything; an unreadable
+ * address is refused.
+ */
+export function ipAllowed(ip: string | null | undefined, ranges: string | null | undefined): boolean {
+  const list = (ranges ?? "").split(",").map((r) => r.trim()).filter(Boolean);
+  if (list.length === 0) return true;
+  const addr = ip ? parseIp(ip) : null;
+  if (!addr) return false;
+  return list.some((range) => {
+    const [base, prefixRaw] = range.split("/");
+    const net = parseIp(base);
+    if (!net || net.bits !== addr.bits) return false;
+    const prefix = prefixRaw === undefined ? net.bits : Number(prefixRaw);
+    if (!Number.isInteger(prefix) || prefix < 0 || prefix > net.bits) return false;
+    const shift = BigInt(net.bits - prefix);
+    return addr.value >> shift === net.value >> shift;
+  });
+}
+
+export const ADMIN_SESSION_HOURS_DEFAULT = 12;
+export const ADMIN_IDLE_MINUTES_DEFAULT = 30;
+
+/**
+ * Why the console refuses this session (contracts/admin.md 8.2), or null.
+ * Idle time runs from the last console call, or from sign-in when there
+ * hasn't been one.
+ */
+export function adminSessionProblem(
+  s: { createdAt: Date; adminSeenAt: Date | null },
+  opts: { maxHours?: number; idleMinutes?: number } = {},
+  now: Date = new Date(),
+): "TOO_OLD" | "IDLE" | null {
+  const maxHours = opts.maxHours ?? ADMIN_SESSION_HOURS_DEFAULT;
+  const idleMinutes = opts.idleMinutes ?? ADMIN_IDLE_MINUTES_DEFAULT;
+  if (now.getTime() - s.createdAt.getTime() > maxHours * 60 * 60 * 1000) return "TOO_OLD";
+  const last = s.adminSeenAt && s.adminSeenAt > s.createdAt ? s.adminSeenAt : s.createdAt;
+  if (now.getTime() - last.getTime() > idleMinutes * 60 * 1000) return "IDLE";
+  return null;
+}
+
+/** A positive whole number from an env value, or the fallback. */
+export function envMinutes(raw: string | undefined, fallback: number): number {
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : fallback;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Two-person approval (contracts/admin.md 8.1)                              */
+/* ------------------------------------------------------------------------- */
+
+export const APPROVAL_TTL_MS = 24 * 60 * 60 * 1000;
+export const REFUND_APPROVAL_CENTS_DEFAULT = 500_000;
+
+/** What a destructive action would do (contracts/admin.md 8.0). */
+export type Preview = {
+  changes: Array<{ label: string; before: unknown; after: unknown }>;
+  undoable: boolean;
+  undoHint?: string;
+  confirmText?: string;
+  warnings: string[];
+  needsApproval: boolean;
+};
+
+export type ApprovalStatus = "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "EXPIRED" | "EXECUTED" | "FAILED";
+
+/** A pending request past its expiry reads as EXPIRED. */
+export function approvalStatusNow(a: { status: ApprovalStatus; expiresAt: Date }, now: Date = new Date()): ApprovalStatus {
+  return a.status === "PENDING" && a.expiresAt <= now ? "EXPIRED" : a.status;
+}
+
+/** Why this admin can't decide this request, or null. */
+export function approvalDecisionProblem(
+  a: { status: ApprovalStatus; expiresAt: Date; requestedById: string },
+  deciderId: string,
+  now: Date = new Date(),
+): string | null {
+  const status = approvalStatusNow(a, now);
+  if (status === "EXPIRED") return "This request has expired; ask again";
+  if (status !== "PENDING") return `This request is already ${status.toLowerCase()}`;
+  if (a.requestedById === deciderId) return "Someone else has to approve your own request";
+  return null;
+}
+
+/** Refunds above the threshold need a second admin. */
+export function refundNeedsApproval(amountCents: number, thresholdCents: number): boolean {
+  return amountCents > thresholdCents;
+}
+
+/** True when two previews describe the same change (compared as JSON). */
+export function previewsMatch(a: Pick<Preview, "changes">, b: Pick<Preview, "changes">): boolean {
+  return JSON.stringify(a.changes) === JSON.stringify(b.changes);
 }
 
 /**

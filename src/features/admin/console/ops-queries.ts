@@ -29,7 +29,7 @@ export type DriftRow = {
 
 /** Rows where src/features/billing/catalogue.ts and the Service table disagree. Fix: `npx tsx scripts/seed-billing.ts`. */
 export async function adminServiceDrift(): Promise<{ items: DriftRow[]; fix: string }> {
-  await requireAdmin("read");
+  await requireAdmin();
   const code = new Map<string, NonNullable<DriftRow["code"]>>();
   for (const s of Object.values(SERVICES)) code.set(s.key, { name: s.name, kind: s.kind === "basic" ? "BASIC" : "PREMIUM", tier: s.tier, status: dbStatus(s.status), meter: s.meter });
   for (const a of Object.values(ADDONS)) code.set(a.key, { name: a.name, kind: "ADDON", tier: "CORE", status: dbStatus(a.status), meter: a.meter });
@@ -80,13 +80,13 @@ export async function listEmailsFor(f: EmailFilter & { cursor?: string; limit?: 
 }
 
 export async function adminListEmails(f: EmailFilter & { cursor?: string; limit?: number }) {
-  await requireAdmin("read");
+  await requireAdmin();
   return listEmailsFor(f);
 }
 
 /** Counts per status in the last 24 hours, and the oldest still queued. */
 export async function adminEmailHealth(now: Date = new Date()) {
-  await requireAdmin("read");
+  await requireAdmin();
   const since = new Date(now.getTime() - DAY);
   const [byStatus, oldest] = await Promise.all([
     prisma.outboundEmail.groupBy({ by: ["status"], where: { createdAt: { gte: since } }, _count: { _all: true } }),
@@ -105,7 +105,7 @@ export async function adminEmailHealth(now: Date = new Date()) {
 export type JobHealthRow = { job: JobName; path: string; schedule: string; staleAfterMinutes: number; lastRunAt: string | null; lastOkAt: string | null; lastError: string | null; failures24h: number; runs24h: number; stale: boolean };
 
 export async function adminJobHealth(now: Date = new Date()): Promise<JobHealthRow[]> {
-  await requireAdmin("read");
+  await requireAdmin();
   const since = new Date(now.getTime() - DAY);
   return Promise.all(Object.values(JOBS).map(async (j) => {
     const [last, lastOk, lastFail, failures24h, runs24h] = await Promise.all([
@@ -141,7 +141,7 @@ export async function listJobRunsFor(f: { job?: string; ok?: boolean; cursor?: s
 }
 
 export async function adminListJobRuns(f: { job?: string; ok?: boolean; cursor?: string; limit?: number }) {
-  await requireAdmin("read");
+  await requireAdmin();
   return listJobRunsFor(f);
 }
 
@@ -174,7 +174,7 @@ export async function listWebhookDeliveriesFor(f: { status?: "PENDING" | "SENDIN
 }
 
 export async function adminListWebhookDeliveries(f: Parameters<typeof listWebhookDeliveriesFor>[0]) {
-  await requireAdmin("read");
+  await requireAdmin();
   return listWebhookDeliveriesFor(f);
 }
 
@@ -186,7 +186,7 @@ export type RateLimitRow = { id: string; key: string; count: number; lastRequest
 
 /** Rows touched in the last `withinMinutes` (default 60), busiest first. */
 export async function adminListRateLimits(f: { q?: string; withinMinutes?: number; limit?: number } = {}, now: Date = new Date()): Promise<RateLimitRow[]> {
-  await requireAdmin("read");
+  await requireAdmin();
   const since = BigInt(now.getTime() - (f.withinMinutes ?? 60) * 60_000);
   const rows = await prisma.rateLimit.findMany({
     where: { lastRequest: { gte: since }, ...(f.q ? { key: { contains: f.q } } : {}) },

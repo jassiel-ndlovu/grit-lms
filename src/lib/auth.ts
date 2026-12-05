@@ -17,6 +17,8 @@ import type { Role } from "@/features/shared/enums";
 export type Session = {
   user: { id: string; name: string; email: string; role: Role };
   expires: string;
+  /** The session row: the admin console checks its age and idle time (contracts/admin.md 8.2). */
+  session?: { id: string; createdAt: string };
   /** Set while a Nexa admin views as this user (contracts/admin.md 3.6): the admin's user id and when it started. */
   impersonation?: { byUserId: string; startedAt: string } | null;
 };
@@ -36,6 +38,7 @@ export const auth = cache(async (): Promise<Session | null> => {
   return {
     user: { id: u.id, name: u.name, email: u.email, role: (u.role ?? "STUDENT") as Role },
     expires: new Date(s.session.expiresAt).toISOString(),
+    session: { id: s.session.id, createdAt: startedAt.toISOString() },
     impersonation: by ? { byUserId: by, startedAt: startedAt.toISOString() } : null,
   };
 });

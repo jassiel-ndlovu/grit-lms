@@ -18,7 +18,7 @@ import { handleStoredPaymentEvent } from "@/features/payments/webhooks";
 import { prisma } from "@/lib/db";
 import { enqueueEmail, sendQueuedNow } from "@/lib/email/queue";
 
-import { audit, confirm, destructiveClient, id, isoDate, priorResult, reason, requestId, TX, writeClient, type Admin, type Tx } from "./client";
+import { type Admin, audit, confirm, id, isoDate, moneyClient, pricingClient, priorResult, reason, requestId, type Tx, TX } from "./client";
 import {
   AdminError, assertConfirm, customInvoiceTotals, discountEditProblem, feeInvoiceTotals, tierAddProblem, tierPriceConfirmToken,
 } from "./core";
@@ -36,7 +36,7 @@ function done<T>(r: T): T {
 /* 4.1 Discount codes                                                        */
 /* ------------------------------------------------------------------------- */
 
-export const adminUpdateDiscountCode = writeClient
+export const adminUpdateDiscountCode = moneyClient
   .schema(z.object({
     id,
     description: z.string().trim().min(1).max(200).optional(),
@@ -71,7 +71,7 @@ export const adminUpdateDiscountCode = writeClient
     }, TX));
   });
 
-export const adminReactivateDiscountCode = writeClient
+export const adminReactivateDiscountCode = moneyClient
   .schema(z.object({ id, reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -138,7 +138,7 @@ async function writeConsoleLines(tx: Tx, invoiceId: string, workspaceId: string,
   return t;
 }
 
-export const adminCreatePlatformInvoice = writeClient
+export const adminCreatePlatformInvoice = moneyClient
   .schema(z.object({ workspaceId: id, dueAt: isoDate, lines: z.array(line).min(1).max(50), discountCodeId: id.optional(), issue: z.boolean(), reason, requestId }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -174,7 +174,7 @@ async function editable(tx: Tx, invoiceId: string) {
   return inv;
 }
 
-export const adminUpdatePlatformInvoice = writeClient
+export const adminUpdatePlatformInvoice = moneyClient
   .schema(z.object({ id, dueAt: isoDate.optional(), lines: z.array(line).min(1).max(50).optional(), discountCodeId: id.nullable().optional(), reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -194,7 +194,7 @@ export const adminUpdatePlatformInvoice = writeClient
     }, TX));
   });
 
-export const adminIssuePlatformInvoice = writeClient
+export const adminIssuePlatformInvoice = moneyClient
   .schema(z.object({ id, reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -214,7 +214,7 @@ export const adminIssuePlatformInvoice = writeClient
  * period, seat charges and credit notes, the next NX- number, and the same
  * kind (a renewal stays a renewal, a console invoice stays one).
  */
-export const adminReissuePlatformInvoice = destructiveClient
+export const adminReissuePlatformInvoice = moneyClient
   .schema(z.object({ id, dueAt: isoDate.optional(), reason, confirm, requestId }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -261,7 +261,7 @@ export const adminReissuePlatformInvoice = destructiveClient
     }
   });
 
-export const adminVoidCreditNote = writeClient
+export const adminVoidCreditNote = moneyClient
   .schema(z.object({ id, reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -282,7 +282,7 @@ export const adminVoidCreditNote = writeClient
  * A platform invoice only when it was made in the console: a renewal's
  * period has started, so fix that with a credit note instead.
  */
-export const adminVoidOffsitePayment = destructiveClient
+export const adminVoidOffsitePayment = moneyClient
   .schema(z.object({ offsitePaymentId: id, reason, confirm }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -307,7 +307,7 @@ export const adminVoidOffsitePayment = destructiveClient
     }, TX));
   });
 
-export const adminSendPlatformInvoice = writeClient
+export const adminSendPlatformInvoice = moneyClient
   .schema(z.object({ id, to: z.string().trim().toLowerCase().email().max(254).optional(), reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -339,7 +339,7 @@ export const adminSendPlatformInvoice = writeClient
 /* 4.3 Fee invoices                                                          */
 /* ------------------------------------------------------------------------- */
 
-export const adminVoidFeeInvoice = destructiveClient
+export const adminVoidFeeInvoice = moneyClient
   .schema(z.object({ id, reason, confirm }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -359,7 +359,7 @@ export const adminVoidFeeInvoice = destructiveClient
     return done({ changed: true, auditId });
   });
 
-export const adminAdjustFeeInvoice = writeClient
+export const adminAdjustFeeInvoice = moneyClient
   .schema(z.object({
     id,
     lines: z.array(z.object({ description: z.string().trim().min(1).max(200), quantity: z.number().int().min(1).max(10_000), unitAmountCents: cents })).min(1).max(50).optional(),
@@ -396,7 +396,7 @@ export const adminAdjustFeeInvoice = writeClient
     }, TX));
   });
 
-export const adminMarkFeeInvoicePaidOffsite = destructiveClient
+export const adminMarkFeeInvoicePaidOffsite = moneyClient
   .schema(z.object({ id, method: z.enum(["CASH", "EFT", "OTHER"]), amountCents: z.number().int().positive(), receivedOn: isoDate, reference: z.string().max(120).nullable().optional(), reason, confirm }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -412,7 +412,7 @@ export const adminMarkFeeInvoicePaidOffsite = destructiveClient
 /* 4.5 Payouts                                                               */
 /* ------------------------------------------------------------------------- */
 
-export const adminHoldPayoutAccount = writeClient
+export const adminHoldPayoutAccount = moneyClient
   .schema(z.object({ payoutAccountId: id, until: isoDate.nullable().optional(), reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -430,7 +430,7 @@ export const adminHoldPayoutAccount = writeClient
     }, TX));
   });
 
-export const adminReleasePayoutAccount = writeClient
+export const adminReleasePayoutAccount = moneyClient
   .schema(z.object({ payoutAccountId: id, reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -448,7 +448,7 @@ export const adminReleasePayoutAccount = writeClient
 /* 4.6 Pricing                                                               */
 /* ------------------------------------------------------------------------- */
 
-export const adminAddTierPrice = destructiveClient
+export const adminAddTierPrice = pricingClient
   .schema(z.object({ key: z.enum(["CORE", "PLUS", "PRO"]), priceCents: z.number().int().positive().max(10_000_000), aiMarksPerStudent: z.number().int().min(0).max(100_000), name: z.string().trim().min(1).max(40).optional(), activeFrom: isoDate, reason, confirm }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -466,7 +466,7 @@ export const adminAddTierPrice = destructiveClient
     }, TX));
   });
 
-export const adminSetUsageCap = writeClient
+export const adminSetUsageCap = moneyClient
   .schema(z.object({ workspaceId: id, meter: z.enum(["ACTIVE_STUDENTS", "AI_MARKS", "LIVE_ROOM_MINUTES", "STORAGE_MB", "API_REQUESTS"]), limitQuantity: z.number().int().min(0).max(10_000_000).nullable(), hardStop: z.boolean().optional(), reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -490,7 +490,7 @@ export const adminSetUsageCap = writeClient
 /* 4.7 Provider events                                                       */
 /* ------------------------------------------------------------------------- */
 
-export const adminRetryProviderEvent = writeClient
+export const adminRetryProviderEvent = moneyClient
   .schema(z.object({ id, reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;

@@ -1,6 +1,6 @@
 # Contract: the Nexa admin console
 
-Owner: Agent A. Reader: Agent B. Status: **Draft 2, 2026-12-05.** Sections 1 to 7 are what ships in batch 1 (Draft 1.1, with what B and A agreed by message). Section 8 adds the owner's 14 additions and the order they ship in. B asks for changes by direct message or an issue labelled `needs-a`; A edits this file.
+Owner: Agent A. Reader: Agent B. Status: **Draft 2.1, 2026-12-05.** Sections 1 to 7 are what ships in batch 1 (Draft 1.1, with what B and A agreed by message). Section 8 adds the owner's 14 additions and the order they ship in. B asks for changes by direct message or an issue labelled `needs-a`; A edits this file.
 
 **Answer first.** Every query and server action the Nexa admin console calls: accounts of every kind, money, and platform operations. Nexa staff are technical, so the shapes carry raw ids, JSON and cursors; B may show them as they are. A owns the code under `src/features/admin/console/**` and the CSV route `src/app/api/admin/export/[kind]/route.ts`. B owns every page under `src/app/dashboard/admin/**`.
 
@@ -533,7 +533,7 @@ Names, shapes and rules below are Draft 2. A finalises each batch's details in t
 
 - **`confirm` becomes required** on `adminVoidPlatformInvoice`, `adminRefundPayment` and `adminRefundFeeInvoice`.
 - **`adminSearch({ q, kinds? })`** (read). Returns `Array<{ kind: "user" | "workspace" | "platformInvoice" | "feeInvoice" | "payment" | "code" | "course"; id; title; subtitle; href }>`, at most 30. It matches ids exactly, emails, names and slugs by prefix, invoice numbers and payment references exactly. B uses it for the search page and the command palette.
-- **New error codes:** `TWO_FACTOR_REQUIRED`, `REAUTH_REQUIRED`, `IP_NOT_ALLOWED`, `APPROVAL_REQUIRED`, `PERIOD_CLOSED`, `LEGAL_HOLD`.
+- **New error codes:** `REAUTH_REQUIRED`, `IP_NOT_ALLOWED`, `APPROVAL_REQUIRED`, `PERIOD_CLOSED`, `LEGAL_HOLD`.
 
 ### 8.1 Nexa staff roles and two-person approval
 
@@ -602,10 +602,73 @@ Rules:
 ### 8.2 Admin sign-in rules
 
 These apply to every console query, action and CSV export. The rest of the app is unchanged, so an admin who also teaches keeps their normal session there.
-- **Two-factor is required.** Without `twoFactorEnabled`, every console call fails with `TWO_FACTOR_REQUIRED`, and B links to the two-factor setup. Unlike the reminder that owners get, this is a hard stop.
+- **Two-step sign-in is encouraged, not required.** Not every admin has it yet. So, as for owners, `viewer.user.twoFactorRequired` drives the existing "set it up, or remind me tomorrow" prompt, and the console never refuses a call for it (owner decision, 2026-12-05). `adminListStaff` shows who still lacks it.
 - **Allowed IP ranges.** The environment variable `ADMIN_IP_ALLOWLIST` holds comma-separated CIDR ranges and is never committed. It is set in Vercel. When it is empty there is no limit. Otherwise a request from outside the ranges fails with `IP_NOT_ALLOWED` and writes an `admin.ip_refused` audit row. The address is the first `x-forwarded-for` hop, which Vercel sets.
 - **Shorter sessions.** The console refuses a session older than `ADMIN_SESSION_HOURS` (default 12), and one idle for more than `ADMIN_IDLE_MINUTES` (default 30). Idle time is measured by a new `Session.adminSeenAt` column, which console calls update at most once a minute. A refused session is ended and the call fails with `REAUTH_REQUIRED`; B sends the admin to sign in again.
 - Impersonation sessions (3.6) keep their own limits.
+
+### 8.2a Batch 2 as built
+
+Where this differs from 8.0 to 8.2 above, this wins.
+
+**Each call's permission.** The level column in sections 3 to 5 is replaced by these. Every query needs `admin.console`.
+
+| Permission | Calls |
+| --- | --- |
+| `admin.accounts` | `adminCreateAccount`, `adminCreateWorkspace`, `adminInviteStaff`, `adminBulkCreateAccounts`, `adminSuspendUser`, `adminUnsuspendUser`, `adminSuspendWorkspace`, `adminResumeWorkspace`, `adminScheduleDeletion`, `adminCancelDeletion`, `adminSetLegacyRole`, `adminSetMembership`, `adminSetTeamMembership`, `adminLinkGuardian`, `adminUnlinkGuardian`, `adminForcePasswordReset`, `adminRevokeSessions`, `adminSetEmailVerified`, `adminSwitchTeachingOn` |
+| `admin.security` | `adminResetTwoFactor`, `adminChangeEmail` |
+| `admin.impersonate` | `adminStartImpersonation` |
+| `admin.money` | discount codes (create, update, deactivate, reactivate), every platform invoice action, credit notes, offsite payments, fee invoice void, adjust and mark paid, payout holds, `adminSetUsageCap`, `adminRetryProviderEvent`, `adminExtendTrial`, `adminSetComp`, `adminOverrideCourseTier`, `adminGrantAiCredits` |
+| `admin.refund` | `adminRefundPayment`, `adminRefundFeeInvoice`, `adminWaiveRecovery`, `adminHoldRecovery`, `adminSettleRecoveryOffsite` |
+| `admin.pricing` | `adminAddTierPrice` |
+| `admin.ops` | `adminResendEmail`, `adminSuppressEmail`, `adminRetryWebhookDelivery`, `adminClearRateLimit` |
+| `admin.delete` | `adminDeleteNow` |
+| `admin.merge` | `adminTransferOwnership`, `adminMoveLearner` |
+| `admin.staff` | `adminSetPlatformRole`, `adminSetStaffRole`, `adminSetAdminSettings` |
+| `admin.approve` | `adminDecideApproval` (plus the action's own permission) |
+
+`admin.delete` belongs to SUPER_ADMIN only; SUPPORT schedules deletions through `admin.accounts`. `admin.override` still means "may act on another Nexa admin". Old screens that check `can(viewer, "admin.override")` to show money tools should check `admin.money` instead.
+
+**New calls.** Actions are in `src/features/admin/console/staff-actions.ts`; queries are in `staff-queries.ts`.
+
+| Call | Input | Returns | Permission | Audit |
+| --- | --- | --- | --- | --- |
+| `adminListStaff` (query) | `{}` | `Array<{ id; name; email; role; twoFactorEnabled; createdAt; confirmToken }>` | `admin.console` | none |
+| `adminSetStaffRole` | `{ userId; role; reason; confirm /* their email */ }` | `Changed` | `admin.staff` | `admin.staff.role` |
+| `adminSetPlatformRole` (changed) | adds `staffRole?`; a new Nexa admin starts as `SUPPORT` unless given | `Changed` | `admin.staff` | `admin.user.platform_role` |
+| `adminGetAdminSettings` (query) | `{}` | `{ refundApprovalCents; updatedAt; ipAllowListOn: boolean; sessionHours; idleMinutes }` | `admin.console` | none |
+| `adminSetAdminSettings` | `{ refundApprovalCents; reason }` | `Changed` | `admin.staff` | `admin.settings.update` |
+| `adminListApprovals` (query) | `{ status?; mine?: boolean; cursor?; limit? }` | `Page<ApprovalRow>` | `admin.console` | none |
+| `adminPendingApprovalCount` (query) | `{}` | `number` (others' pending requests) | `admin.console` | none |
+| `adminDecideApproval` | `{ id; approve: boolean; note }` | `{ status: "EXECUTED" \| "REJECTED"; result?; auditId }` | `admin.approve` and the action's own | `admin.approval.approve` / `.reject`, then the action's own row with `approvalId` and `requestedBy` |
+| `adminCancelApproval` | `{ id; reason }` | `Changed` | the requester | `admin.approval.cancel` |
+| `adminSearch` (query) | `{ q; kinds? }` | `Array<{ kind; id; title; subtitle; href }>`; `href` follows B's routes | `admin.console` | none |
+
+```ts
+type ApprovalRow = {
+  id: Id; action: string; status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED" | "EXPIRED" | "EXECUTED" | "FAILED";
+  targetType: string; targetId: Id | null; workspaceId: Id | null; reason: string; preview: Preview;
+  requestedBy: { id: Id; name: string }; decidedBy: { id: Id; name: string } | null; decidedAt: string | null; decisionNote: string | null;
+  expiresAt: string; executedAt: string | null; error: string | null; createdAt: string; mine: boolean;
+};
+```
+
+**Gated actions.** `adminDeleteNow`, `adminTransferOwnership`, and refunds above the threshold (`adminRefundPayment`, `adminRefundFeeInvoice`) return one of:
+- `{ dryRun: true; preview }` when sent `dryRun: true`;
+- `{ pending: true; approvalId; expiresAt; preview; auditId }` when a second admin is needed. Asking again for the same target returns the same request;
+- the action's usual result once it runs.
+
+**Previews.** `dryRun` exists on these four in batch 2. The other destructive actions gain it in later batches, one at a time, and each PR says which.
+
+**`confirm` on the old actions** (`adminVoidPlatformInvoice`, `adminRefundPayment`, `adminRefundFeeInvoice`) stays optional, because today's billing dialogs don't send it. It becomes required once B's #297 screens are the only callers.
+
+**The real merge** (`adminMergeAccounts`) moves to batch 6. The dry run (`adminPlanMerge`) stays.
+
+**Errors from queries.** Queries throw `AdminError` for `IP_NOT_ALLOWED` and `REAUTH_REQUIRED`. B catches them in the admin layout:
+- sign in again: link to `/auth`;
+- network: show the message.
+
+The CSV route answers 403, or 401 for `REAUTH_REQUIRED`, with `{ error, code }`.
 
 ### 8.3 Workspace caps
 
@@ -1005,3 +1068,8 @@ model SupportCannedReply {
   - section 5 matches the code (`adminServiceDrift`, `adminEmailHealth`, suppress by address, rate limits by row id);
   - console-made invoices share the `NX-` sequence and are marked `consoleMade` (there is no `NXC-` series).
 - **Draft 2 (2026-12-05).** Section 8: the owner's 14 additions and the batches they ship in.
+- **Draft 2.1 (2026-12-05).** Batch 2 as built (8.2a). Migration `49_admin_staff` adds:
+  - `User.nexaStaffRole`;
+  - `Session.adminSeenAt`;
+  - `AdminApproval`;
+  - `AdminSettings`.

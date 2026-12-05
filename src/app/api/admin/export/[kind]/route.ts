@@ -8,7 +8,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { queryAuditFor, searchUsersFor, searchWorkspacesFor } from "@/features/admin/console/account-queries";
 import { audit, requireAdmin } from "@/features/admin/console/client";
-import { CSV_MAX_ROWS, toCsv } from "@/features/admin/console/core";
+import { AdminError, CSV_MAX_ROWS, toCsv } from "@/features/admin/console/core";
 import {
   collectionsFor, dunningQueueFor, failedPaymentsFor, listFeeInvoicesFor, listPaymentsFor, listPlatformInvoicesFor, listProviderEventsFor, listRedemptionsFor,
   listRefundsFor, mrrFor, payoutAccountsFor, reconcileFor, searchDiscountCodesFor,
@@ -69,9 +69,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ kind
   const { kind } = await params;
   let admin;
   try {
-    admin = await requireAdmin("read");
+    admin = await requireAdmin();
   } catch (e) {
     if (e instanceof ViewerError) return NextResponse.json({ error: "Not allowed" }, { status: e.code === "UNAUTHENTICATED" ? 401 : 403 });
+    // Two-step sign-in, IP range or an old or idle admin session (contracts/admin.md 8.2).
+    if (e instanceof AdminError) return NextResponse.json({ error: e.message, code: e.code }, { status: e.code === "REAUTH_REQUIRED" ? 401 : 403 });
     throw e;
   }
   const run = EXPORTS[kind];
