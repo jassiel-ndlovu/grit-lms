@@ -22,7 +22,7 @@ Done:
   - the list, with filters, bulk suspend, unsuspend, sign out, reset email and verify, plus CSV and New account;
   - the account 360 at `/dashboard/admin/accounts/[userId]` with all seven tabs, and every action in admin.md 3.3 to 3.6, including View as;
   - the merge dry run at `.../merge?with=`.
-  - `/dashboard/manage-users` redirects.
+  - `/dashboard/manage-users` redirects. With A's written OK, this PR deletes `features/admin/components/admin-dashboard.tsx` and `features/users/components/{create-user-form,user-list}.tsx`, which nothing imports now.
 - **Workspaces:**
   - the list, with filters, bulk pause and resume, CSV and New workspace;
   - the detail page with Overview, Members, Courses, Billing (the existing trial, comp, tier and credit tools), Payouts, Usage and caps, AI credits and Audit;
@@ -39,13 +39,11 @@ Not done (next batches):
 - **Money actions:** the dialogs for A's `money-actions.ts` (void, adjust, mark paid, holds, new prices, provider event retry). The money pages are read-only until then.
 - **Operations:** email, jobs, webhooks, services and rate limits. Waiting on A's ops calls.
 - **Extra scope the owner added on 5 Dec:** staff roles and two-person approvals, admin sign-in rules, workspace caps panel, feature flags, closed billing periods, VAT and numbering, announcements (shell banner), abuse and rate limits, AI usage, data requests, retention and legal holds, support inbox timers. Each needs A's actions first.
-- Not checked in a browser: no database has migration 48 yet.
+- Not checked in a browser yet: that needs this branch's Preview and the owner signed in as a Nexa admin.
 
 Blocked on the other agent:
-- A's backend PR: `revamp/a-admin-console`, migration 48, not pushed yet.
+- A's backend PR #296 (`revamp/a-admin-console`, migration 48) must merge first; this branch contains its tip 7e06679.
 - A's CSV route: `status` comes through as a string where the platform and fee invoice queries take an array, and `held` and `active` aren't in its yes/no list, so those filtered CSVs fail or ignore the filter.
-- `adminCreateWorkspace`'s result type leaves out `signInCode`, which it returns; B reads it untyped.
-- A can delete `features/admin/components/admin-dashboard.tsx` and `features/users/components/{create-user-form,user-list}.tsx`, which nothing imports now.
 
 Questions for the owner: none yet. Checking the pages on the branch Preview needs you to sign in as a Nexa admin.
 
