@@ -3,9 +3,9 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
-## 2026-12-05 Nexa admin console, batches 1 and 2, `revamp/b-admin-console`
+## 2026-12-05 Nexa admin console, batches 1 to 3, `revamp/b-admin-console`
 
-Built against A's `contracts/admin.md` Draft 2 and A's batch 2 (8.1, 8.2a). The branch merges A's `revamp/a-admin-console` (money and ops actions, the CSV route, migration 48) and `revamp/a-admin-security` (#298: staff roles, approvals, admin sign-in rules), so **it merges only after both of A's PRs**. No migration of B's own, no env vars, no new packages. All in B's paths.
+Built against A's `contracts/admin.md` Draft 2 and A's batch 2 (8.1, 8.2a). The branch merges A's `revamp/a-admin-console` (money and ops actions, the CSV route, migration 48) `revamp/a-admin-security` (#298: staff roles, approvals, admin sign-in rules) and `revamp/a-admin-books` (#299: the books, migration 50), so **it merges only after all three of A's PRs**. No migration of B's own, no env vars, no new packages. All in B's paths.
 
 Done:
 - **Shell.**
@@ -42,15 +42,22 @@ Done:
   - `/dashboard/admin/staff`: admins and their roles, change a role (typed email, Super admin only), the refund approval threshold, and the admin sign-in rules (read only);
   - console pages run A's admin sign-in rules first: a session too old or idle goes to sign in again, and a network outside the allow-list sees `/dashboard/admin/network`. Two-step sign-in stays a reminder, as the owner chose;
   - the home "Needs attention" list counts requests waiting for you; the sidebar has an Admin team section.
+- **The books** (A's batch 3, admin.md 8.8a):
+  - Revenue now reads `adminRevenueMetrics`: recurring revenue with new, up, down, churned and back, revenue kept (NRR) and lost (gross churn); months still computed live are marked, and a Super admin can freeze ended ones;
+  - Settlement checks (`/money/settlement`): card payments that differ from the provider's list, resolve with a note or reopen, check an older day, CSV `reconciliation-items`;
+  - Aging (`/money/aging`): platform or parent fee invoices by days past due, as of any day, CSV `aging`;
+  - Closed months (`/money/periods`): close (Finance) or reopen (Super admin) with the month typed, drafts and in-progress months explained, and the year's invoice number gaps;
+  - VAT and numbering (`/money/tax`): Nexa's VAT details, changed with `VAT <rate in bps>` typed; a workspace's own invoice details from its Billing tab, prefilled from `adminGetWorkspace().taxDetails` (an emptied field is cleared);
+  - `PERIOD_CLOSED` errors show A's message, which says to issue a credit note.
 - `scripts/check-admin-ui.ts` covers URL filters, CSV escaping, the dialog rules, A's result codes, routes, palette links and the home list. `check-shell-nav.ts` is updated.
 
 Not done (next batches):
 - **More money actions:** platform invoice create, edit, issue, reissue and send; credit note and offsite payment voids; discount code edit and reactivate; usage caps (A's batch 4 caps panel). The existing billing admin pages keep their own actions meanwhile.
-- **Extra scope the owner added on 5 Dec:** workspace caps panel, feature flags, closed billing periods, VAT and numbering, announcements (shell banner), abuse and rate limits, AI usage, data requests, retention and legal holds, support inbox timers. Each needs A's actions first.
+- **Extra scope the owner added on 5 Dec:** workspace caps panel, feature flags, announcements (shell banner), abuse and rate limits, AI usage, data requests, retention and legal holds, support inbox timers. Each needs A's actions first.
 - Checked on the branch Preview (signed in as a Nexa admin): every console list, the account and workspace pages with all tabs, fee invoice and payment pages, revenue charts, and a fee invoice dialog opened without submitting. Not tried there: submitting any action or CSV export, since each writes an audit row to the Preview database.
 
 Blocked on the other agent:
-- A's backend PRs #296 (`revamp/a-admin-console`, migration 48) and #298 (`revamp/a-admin-security`) must merge first; this branch contains both.
+- A's backend PRs #296 (`revamp/a-admin-console`, migration 48), #298 (`revamp/a-admin-security`) and #299 (`revamp/a-admin-books`, migration 50) must merge first; this branch contains all three.
 
 Questions for the owner: none yet. Checking the pages on the branch Preview needs you to sign in as a Nexa admin.
 

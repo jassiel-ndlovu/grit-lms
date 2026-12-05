@@ -1,13 +1,17 @@
 /**
- * /dashboard/admin/money: revenue (contracts/admin.md 4.7). Recurring
- * revenue per month (adminMrr) with new and churned, and money in and out
- * per day or month (adminCollections). Each chart has a table of the same
- * numbers under it and a CSV (kinds `mrr` and `collections`).
+ * /dashboard/admin/money: revenue (contracts/admin.md 4.7, 8.8a). Recurring
+ * revenue per month (adminRevenueMetrics) with its movements, revenue kept
+ * and lost, and money in and out per day or month (adminCollections). Each
+ * chart has a table of the same numbers under it and a CSV (kinds `revenue`
+ * and `collections`). A Super admin can freeze ended months still computed
+ * live.
  */
 
 import { AdminFrame } from "@/components/admin/admin-frame";
 import { MiniTable } from "@/components/admin/mini-table";
 import { ColumnChart, type ColumnPoint } from "@/components/admin/money/column-chart";
+import { FreezeRevenue } from "@/components/admin/money/books-actions";
+import { bpsPercent } from "@/components/admin/money/books-labels";
 import { Rand } from "@/components/admin/money/money-bits";
 import { endOfDay, fillBuckets, moneyExportHref, saBucket } from "@/components/admin/money/money-labels";
 import { requireAdminPage } from "@/components/admin/require-admin";
@@ -16,7 +20,8 @@ import { readFilters, type RawParams } from "@/components/admin/url-state";
 import { FilterBar } from "@/components/admin/filter-bar";
 import { PageSection } from "@/components/shell/page-frame";
 import { Button } from "@/components/ui/button";
-import { adminCollections, adminMrr } from "@/features/admin/console/money-queries";
+import { adminRevenueMetrics } from "@/features/admin/console/books-queries";
+import { adminCollections } from "@/features/admin/console/money-queries";
 import { formatRand } from "@/features/courses/lib/billing-ui";
 
 export const metadata = { title: "Revenue · Nexa admin" };
@@ -43,21 +48,21 @@ function Figure({ label, value, note }: { label: string; value: React.ReactNode;
 }
 
 export default async function RevenuePage({ searchParams }: { searchParams: Promise<RawParams> }) {
-  await requireAdminPage(adminRoutes.money);
+  const { perms } = await requireAdminPage(adminRoutes.money);
   const f = readFilters(await searchParams, FILTERS);
   const months = Number(f.months ?? "12");
   const groupBy = (f.groupBy ?? "day") as "day" | "month";
   const to = endOfDay(f.to);
 
   const [mrr, collections] = await Promise.all([
-    adminMrr({ months }),
+    adminRevenueMetrics({ months }),
     adminCollections({ from: f.from, to, groupBy }).then(
       (rows) => ({ rows, error: null as string | null }),
       (e: Error) => ({ rows: [] as Awaited<ReturnType<typeof adminCollections>>, error: e.message }),
     ),
   ]);
 
-  const series = mrr.series;
+  const series = mrr;
   // The headline figures use the last full month; the month in progress
   // would show as a drop to nothing. The chart still shows it, marked "so far".
   const thisMonth = saBucket(new Date(), "month");
@@ -66,6 +71,8 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
   const prev = full[full.length - 2];
   const change = now && prev ? now.mrrCents - prev.mrrCents : 0;
   const nowName = now ? monthName(now.month, "long") : "";
+  // Ended months still computed live can be frozen by a Super admin.
+  const liveMonths = full.filter((m) => m.live).map((m) => m.month);
 
   const mrrPoints: ColumnPoint[] = series.map((m) => ({
     key: m.month,
@@ -73,7 +80,7 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
     value: m.mrrCents,
     title: `${monthName(m.month, "long")}${m.month === thisMonth ? " (so far)" : ""}`,
     valueText: formatRand(m.mrrCents),
-    details: [`${m.workspaces} paying workspaces`, `New ${formatRand(m.newCents)}`, `Churned ${formatRand(m.churnedCents)}`],
+    details: [`${m.workspaces} paying workspaces`, `New ${formatRand(m.newCents)}`, `Churned ${formatRand(m.churnCents)}`, m.live ? "Computed now" : "Frozen"],
   }));
 
   const nowMs = Date.now();
@@ -101,8 +108,8 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Figure label={`Recurring, ${nowName}`} value={formatRand(now?.mrrCents ?? 0)} note={prev ? `${change >= 0 ? "Up" : "Down"} ${formatRand(Math.abs(change))} on ${monthName(prev.month, "long")}` : undefined} />
         <Figure label={`Paying workspaces, ${nowName}`} value={(now?.workspaces ?? 0).toLocaleString("en-ZA")} />
-        <Figure label={`New, ${nowName}`} value={formatRand(now?.newCents ?? 0)} />
-        <Figure label={`Churned, ${nowName}`} value={formatRand(now?.churnedCents ?? 0)} />
+        <Figure label={`Net revenue kept, ${nowName}`} value={bpsPercent(now?.nrrBps)} note="What workspaces paying a year earlier pay now, against then" />
+        <Figure label={`Lost on the month before, ${nowName}`} value={bpsPercent(now?.grossChurnBps)} note={now ? `Churned ${formatRand(now.churnCents)}, down ${formatRand(now.contractionCents)}` : undefined} />
       </div>
 
       <FilterBar
@@ -119,11 +126,14 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
 
       <PageSection
         title={`Recurring revenue per month, last ${months} months`}
-        description="Paid platform invoices, counted in the month they were paid. Comped workspaces count nothing."
+        description="Each workspace's latest paid renewal whose period was running that month, with add-ons and discounts. Comped workspaces count nothing. Past months are frozen once they end; a month marked live is computed now."
         actions={
-          <Button asChild size="sm" variant="outline">
-            <a href={moneyExportHref("mrr", { months: String(months) })}>Download CSV</a>
-          </Button>
+          <div className="flex gap-2">
+            {perms.staff && liveMonths.length ? <FreezeRevenue liveMonths={liveMonths} /> : null}
+            <Button asChild size="sm" variant="outline">
+              <a href={moneyExportHref("revenue", { months: String(months) })}>Download CSV</a>
+            </Button>
+          </div>
         }
       >
         <ColumnChart label={`Recurring revenue per month, last ${months} months`} points={mrrPoints} />
@@ -131,12 +141,23 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
           <summary className="text-muted-foreground cursor-pointer text-sm">Show as a table</summary>
           <MiniTable
             label="Recurring revenue per month"
-            headers={["Month", "Recurring", "Workspaces", "New", "Churned"]}
-            align={[undefined, "right", "right", "right", "right"]}
+            headers={["Month", "Recurring", "Workspaces", "New", "Up", "Down", "Churned", "Back", "Revenue kept", "Lost"]}
+            align={[undefined, "right", "right", "right", "right", "right", "right", "right", "right", "right"]}
             empty="No paid invoices yet."
             rows={[...series].reverse().map((m) => ({
               key: m.month,
-              cells: [`${monthName(m.month, "long")}${m.month === thisMonth ? " (so far)" : ""}`, <Rand key="m" cents={m.mrrCents} />, m.workspaces, <Rand key="n" cents={m.newCents} dash />, <Rand key="c" cents={m.churnedCents} dash />],
+              cells: [
+                `${monthName(m.month, "long")}${m.month === thisMonth ? " (so far)" : m.live ? " (live)" : ""}`,
+                <Rand key="m" cents={m.mrrCents} />,
+                m.workspaces,
+                <Rand key="n" cents={m.newCents} dash />,
+                <Rand key="e" cents={m.expansionCents} dash />,
+                <Rand key="d" cents={m.contractionCents} dash />,
+                <Rand key="c" cents={m.churnCents} dash />,
+                <Rand key="r" cents={m.reactivationCents} dash />,
+                bpsPercent(m.nrrBps),
+                bpsPercent(m.grossChurnBps),
+              ],
             }))}
           />
         </details>

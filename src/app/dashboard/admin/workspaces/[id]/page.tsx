@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { PropertyList, PropertyRow } from "@/components/ui/property-list";
 import { adminGetWorkspace } from "@/features/admin/console/account-queries";
+import { EditWorkspaceTaxDetails } from "@/components/admin/money/books-actions";
 import { WorkspaceDetail } from "@/features/courses/components/admin-billing-detail";
 import { WorkspaceActions } from "@/features/courses/components/admin-workspace-actions";
 import { formatRand, type BillingState } from "@/features/courses/lib/billing-ui";
@@ -154,7 +155,14 @@ export default async function AdminWorkspacePage({ params, searchParams }: { par
 
       {tab === "billing" ? (
         ws.billing ? (
-          <WorkspaceDetail ws={ws.billing} ctx={ctx} canOverride={perms.money} />
+          <div className="flex flex-col gap-3">
+            {perms.money && ws.taxDetails ? (
+              <div className="flex justify-end">
+                <EditWorkspaceTaxDetails workspace={{ id: w.id, name: w.name }} current={ws.taxDetails} />
+              </div>
+            ) : null}
+            <WorkspaceDetail ws={ws.billing} ctx={ctx} canOverride={perms.money} />
+          </div>
         ) : (
           <p className="text-muted-foreground text-sm">No billing record yet{billingOn ? "" : ", and billing is switched off on this deployment"}.</p>
         )

@@ -14,6 +14,7 @@ const CODE_HINT: Record<string, string> = {
   CONFLICT: "Something else changed first.",
   INVALID: "Check the fields and try again.",
   DISABLED: "This is switched off on this deployment.",
+  PERIOD_CLOSED: "That month's books are closed. Issue a credit note instead.",
 };
 
 /** "CONFLICT: A sole owner…" → { code: "CONFLICT", message: "A sole owner…" }. */

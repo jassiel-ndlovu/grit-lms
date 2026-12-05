@@ -14,6 +14,7 @@ import { csvCell, csvFileName, toCsv } from "../src/components/admin/csv";
 import { canSubmit, confirmMatches, reasonProblem, undoLine, type ActionPreview } from "../src/components/admin/dialog-rules";
 import { attentionItems, type PlatformKpis } from "../src/components/admin/home-rules";
 import { minutesLeft } from "../src/components/admin/impersonation-time";
+import { SETTLEMENT_FILTERS, bpsPercent, closeBlocker, dayBefore, isVatNumber, monthsBetween, percentToBps } from "../src/components/admin/money/books-labels";
 import { DUNNING_FILTERS, PLATFORM_INVOICE_FILTERS, RECONCILE_PROBLEM, daysPastDue, endOfDay, fillBuckets, moneyExportHref, randToCents, saBucket, statusOf, yesNo } from "../src/components/admin/money/money-labels";
 import { scheduleWords, untilExclusive, waitWords } from "../src/components/admin/ops/ops-labels";
 import { ACCOUNT_TABS, ADMIN_SECTIONS, adminPaletteLinks, adminRoutes, adminSectionFor, pickTab } from "../src/components/admin/routes";
@@ -171,6 +172,27 @@ check(
   "stored preview keeps the typed confirmation",
   toActionPreview({ changes: [{ label: "Owner", before: "Ann", after: null }], undoable: false, confirmText: "ws-1", warnings: [] }),
   { changes: [{ label: "Owner", before: "Ann", after: null }], undoable: false, undoHint: undefined, confirmText: "ws-1", warnings: [] },
+);
+
+// --- The books (batch 3) ---------------------------------------------------
+check("bps as a percentage", [bpsPercent(10250), bpsPercent(1500), bpsPercent(0), bpsPercent(null)], [`${(102.5).toLocaleString("en-ZA")}%`, "15%", "0%", "—"]);
+check("typed percentage to bps", [percentToBps("15"), percentToBps("15,5%"), percentToBps("51"), percentToBps("abc")], [1500, 1550, null, null]);
+check("VAT number is 10 digits starting with 4", [isVatNumber("4123456789"), isVatNumber("5123456789"), isVatNumber("412345678")], [true, false, false]);
+check("day before, across a month", [dayBefore("2026-12-01"), dayBefore("2027-01-01")], ["2026-11-30", "2026-12-31"]);
+check("months between, across a year end", monthsBetween("2026-11", "2027-02"), ["2026-11", "2026-12", "2027-01", "2027-02"]);
+check("months between, reversed", monthsBetween("2026-12", "2026-11"), []);
+check(
+  "close blocker: in progress, drafts, fine",
+  [closeBlocker({ month: "2026-12", drafts: 0 }, "2026-12"), closeBlocker({ month: "2026-11", drafts: 2 }, "2026-12"), closeBlocker({ month: "2026-11", drafts: 0 }, "2026-12")],
+  ["The month hasn't ended yet.", "2 draft invoices still open; issue or delete them first.", null],
+);
+check("settlement filters default to nothing", readFilters({ status: "OPEN", kind: "BOGUS" }, SETTLEMENT_FILTERS), { status: "OPEN", kind: undefined, from: undefined, to: undefined, cursor: undefined });
+check("a closed month's error says what to do", splitServerError("PERIOD_CLOSED: ").message, "That month's books are closed. Issue a credit note instead.");
+check("books pages sit in Money", ["settlement", "aging", "periods", "tax"].map((k) => adminSectionFor(`/dashboard/admin/money/${k}`)?.key), ["money", "money", "money", "money"]);
+check(
+  "settlement CSV drops the cursor and an any-status choice",
+  moneyExportHref("reconciliation-items", { cursor: "c", status: undefined, kind: "FEE_MISMATCH", from: "2026-11-01" }),
+  "/api/admin/export/reconciliation-items?from=2026-11-01&kind=FEE_MISMATCH",
 );
 
 console.log(failures ? `\n${failures} FAILED` : "\nALL PASS");
