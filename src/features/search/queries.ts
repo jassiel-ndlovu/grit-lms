@@ -6,7 +6,8 @@
  *   - STUDENT: courses they're enrolled in, and the lessons, active tests,
  *     active assignments and events of those courses.
  *   - TUTOR: the courses they own and everything inside them.
- *   - ADMIN: user accounts (the only surface the admin portal has).
+ *   - ADMIN: accounts, workspaces, platform and fee invoices, payments and
+ *     discount codes, by name, email, number, reference or exact id.
  *   - PARENT: nothing yet — the parent portal has no content pages.
  *
  * Every hit carries the href of the page that role should land on, so the
@@ -23,6 +24,7 @@ import { enrolledStudent, openEnrollmentCount, ownerTutor, taughtByUser, tutorOf
 
 import type { SearchGroup, SearchHit } from "./schemas";
 import { assignmentRoutes } from "@/features/assignments/routes";
+import { adminRoutes } from "@/components/admin/routes";
 
 /** Hits per group — the dropdown is a jump list, not a results page. */
 const PER_GROUP = 5;
@@ -212,19 +214,88 @@ async function searchAsTutor(userId: string, q: string): Promise<SearchGroup[]> 
 /* ------------------------------------------------------------------------- */
 
 async function searchAsAdmin(q: string): Promise<SearchGroup[]> {
-  const users = await prisma.user.findMany({
-    where: { OR: [{ name: ci(q) }, { email: ci(q) }] },
-    select: { id: true, name: true, email: true, role: true },
-    orderBy: { name: "asc" },
-    take: PER_GROUP * 2,
-  });
+  // Nexa staff paste ids, emails, invoice numbers and payment references, so
+  // an exact id matches in every table as well as names by substring.
+  const id = /^[a-z0-9]{20,40}$/i.test(q) ? q : null;
+  const upper = q.toUpperCase();
+  const [users, workspaces, invoices, feeInvoices, payments, codes] = await Promise.all([
+    prisma.user.findMany({
+      where: { OR: [{ name: ci(q) }, { email: ci(q) }, { username: ci(q) }, ...(id ? [{ id }] : [])] },
+      select: { id: true, name: true, email: true, role: true, deletedAt: true },
+      orderBy: { name: "asc" },
+      take: PER_GROUP * 2,
+    }),
+    prisma.workspace.findMany({
+      where: { OR: [{ name: ci(q) }, { slug: ci(q) }, ...(id ? [{ id }] : [])] },
+      select: { id: true, name: true, slug: true, kind: true, billingState: true },
+      orderBy: { name: "asc" },
+      take: PER_GROUP,
+    }),
+    prisma.platformInvoice.findMany({
+      where: { OR: [{ number: ci(q) }, ...(id ? [{ id }] : [])] },
+      select: { id: true, number: true, status: true, totalCents: true, workspace: { select: { name: true } } },
+      orderBy: { issuedAt: "desc" },
+      take: PER_GROUP,
+    }),
+    prisma.invoice.findMany({
+      where: { OR: [{ number: ci(q) }, ...(id ? [{ id }] : [])] },
+      select: { id: true, number: true, status: true, totalCents: true, studentUserId: true, workspace: { select: { name: true } } },
+      orderBy: { issuedAt: "desc" },
+      take: PER_GROUP,
+    }),
+    prisma.payment.findMany({
+      where: { OR: [{ reference: ci(q) }, ...(id ? [{ id }] : [])] },
+      select: { id: true, reference: true, status: true, amountCents: true, purpose: true, payerUserId: true, workspaceId: true },
+      orderBy: { createdAt: "desc" },
+      take: PER_GROUP,
+    }),
+    prisma.discountCode.findMany({
+      where: { OR: [{ code: { contains: upper } }, { description: ci(q) }, ...(id ? [{ id }] : [])] },
+      select: { id: true, code: true, description: true, active: true },
+      orderBy: { createdAt: "desc" },
+      take: PER_GROUP,
+    }),
+  ]);
+  const rand = (cents: number) => `R${(cents / 100).toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const word = (s: string) => s.charAt(0) + s.slice(1).toLowerCase().replace(/_/g, " ");
 
   return compact([
-    group("users", "Users", users.map((u) => ({
+    group("users", "Accounts", users.map((u) => ({
       id: u.id,
       title: u.name || u.email,
-      subtitle: `${u.role.charAt(0)}${u.role.slice(1).toLowerCase()} · ${u.email}`,
-      href: "/dashboard/manage-users",
+      subtitle: `${word(u.role)} · ${u.email}${u.deletedAt ? " · deleted" : ""}`,
+      href: adminRoutes.account(u.id),
+    }))),
+    group("workspaces", "Workspaces", workspaces.map((w) => ({
+      id: w.id,
+      title: w.name,
+      subtitle: `${w.kind === "ORGANISATION" ? "Organisation" : "Solo tutor"} · ${word(w.billingState)} · ${w.slug}`,
+      href: adminRoutes.workspace(w.id),
+    }))),
+    group("invoices", "Platform invoices", invoices.map((i) => ({
+      id: i.id,
+      title: i.number,
+      subtitle: `${i.workspace.name} · ${word(i.status)} · ${rand(i.totalCents)}`,
+      href: adminRoutes.invoice(i.id),
+    }))),
+    group("fees", "Parent fee invoices", feeInvoices.map((i) => ({
+      id: i.id,
+      title: i.number,
+      subtitle: `${i.workspace.name} · ${word(i.status)} · ${rand(i.totalCents)}`,
+      // The student's Money tab lists it, until the fee invoice screens land.
+      href: adminRoutes.account(i.studentUserId, "money"),
+    }))),
+    group("payments", "Payments", payments.map((p) => ({
+      id: p.id,
+      title: p.reference,
+      subtitle: `${word(p.purpose)} · ${word(p.status)} · ${rand(p.amountCents)}`,
+      href: p.payerUserId ? adminRoutes.account(p.payerUserId, "money") : p.workspaceId ? adminRoutes.workspace(p.workspaceId, "billing") : adminRoutes.search(p.reference),
+    }))),
+    group("codes", "Discount codes", codes.map((c) => ({
+      id: c.id,
+      title: c.code,
+      subtitle: `${c.active ? "Active" : "Off"} · ${c.description}`,
+      href: adminRoutes.codes,
     }))),
   ]);
 }

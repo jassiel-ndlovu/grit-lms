@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 
 import { CommandPalette, useCommandPaletteShortcut, type CommandGroup } from "@/components/ui/command-palette";
+import { adminPaletteLinks } from "@/components/admin/routes";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
   DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -370,10 +371,14 @@ export function AppShell({ user, sections, children, search = true, notification
 
   const pageGroup: CommandGroup = {
     label: "Go to",
-    items: [...sections.flatMap((s) => s.items), ...FOOTER_LINKS].map((l) => {
-      const Icon = ICONS[l.icon];
-      return { id: l.href, label: l.label, href: l.href, keywords: l.keywords, icon: <Icon /> };
-    }),
+    items: [
+      ...[...sections.flatMap((s) => s.items), ...FOOTER_LINKS].map((l) => {
+        const Icon = ICONS[l.icon];
+        return { id: l.href, label: l.label, href: l.href, keywords: l.keywords, icon: <Icon /> };
+      }),
+      // Nexa admins: every console view, not just the sidebar's.
+      ...adminPaletteLinks(sections.flatMap((s) => s.items.map((l) => l.href))).map((l) => ({ id: l.href, label: l.label, href: l.href, keywords: l.keywords, icon: <Settings /> })),
+    ],
   };
   const openSearch = () => {
     closingToSearch.current = drawerOpen;

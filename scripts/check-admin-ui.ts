@@ -1,0 +1,120 @@
+/**
+ * Check the admin console's pure UI rules: npx tsx scripts/check-admin-ui.ts
+ *
+ * URL filters, CSV escaping, the action dialog's rules (reason, typed
+ * confirmation, undo line), A's action results, routes and tabs, the
+ * palette's extra links, the accounts filters, the home's attention list
+ * and the impersonation timer. No database, no browser.
+ */
+
+import { ACCOUNT_FILTERS, accountQueryInput, exportHref } from "../src/components/admin/accounts/account-labels";
+import { actionOutcome, splitServerError } from "../src/components/admin/action-result";
+import { csvCell, csvFileName, toCsv } from "../src/components/admin/csv";
+import { canSubmit, confirmMatches, reasonProblem, undoLine, type ActionPreview } from "../src/components/admin/dialog-rules";
+import { attentionItems, type PlatformKpis } from "../src/components/admin/home-rules";
+import { minutesLeft } from "../src/components/admin/impersonation-time";
+import { ACCOUNT_TABS, ADMIN_SECTIONS, adminPaletteLinks, adminRoutes, adminSectionFor, pickTab } from "../src/components/admin/routes";
+import { hasFilters, readFilters, withFilters } from "../src/components/admin/url-state";
+import { workspaceQueryInput, WORKSPACE_FILTERS } from "../src/components/admin/workspaces/workspace-labels";
+
+let failures = 0;
+function check(name: string, got: unknown, want: unknown) {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  if (!ok) failures++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}`);
+  if (!ok) console.log(`        got:  ${JSON.stringify(got)}\n        want: ${JSON.stringify(want)}`);
+}
+
+// --- URL filters -----------------------------------------------------------
+const spec = { q: { kind: "text", max: 5 }, status: { kind: "enum", values: ["active", "suspended"] }, from: { kind: "date" }, id: { kind: "id" } } as const;
+check("filters: valid values kept, text trimmed and capped", readFilters({ q: "  abcdefgh ", status: "active", from: "2026-12-01", id: "ck_123-x" }, spec), { q: "abcde", status: "active", from: "2026-12-01", id: "ck_123-x" });
+check("filters: unknown enum, bad date and bad id dropped", readFilters({ status: "admin", from: "1 Dec", id: "a b" }, spec), { q: undefined, status: undefined, from: undefined, id: undefined });
+check("filters: arrays take the first value", readFilters({ status: ["suspended", "active"] }, spec).status, "suspended");
+check("withFilters: changing a filter drops the cursor", withFilters("/x", { q: "a", cursor: "c1" }, { status: "active" }), "/x?q=a&status=active");
+check("withFilters: paging keeps the filters", withFilters("/x", { q: "a" }, { cursor: "c2" }), "/x?cursor=c2&q=a");
+check("withFilters: empty string removes a key", withFilters("/x", { q: "a", status: "active" }, { status: "" }), "/x?q=a");
+check("withFilters: first page", withFilters("/x", { q: "a", cursor: "c2" }, { cursor: undefined }), "/x?q=a");
+check("hasFilters ignores the cursor", [hasFilters({ cursor: "c" }), hasFilters({ q: "a" })], [false, true]);
+
+// --- CSV -------------------------------------------------------------------
+check("csv: quotes commas, quotes and newlines", [csvCell("a,b"), csvCell('say "hi"'), csvCell("two\nlines")], ['"a,b"', '"say ""hi"""', '"two\nlines"']);
+check("csv: formula cells are defused", [csvCell("=SUM(A1)"), csvCell("+27 82"), csvCell("-5"), csvCell("@cmd")], ["'=SUM(A1)", "'+27 82", "'-5", "'@cmd"]);
+check("csv: numbers stay numbers (a negative amount isn't a formula)", csvCell(-1250), "-1250");
+check("csv: null and undefined are empty", [csvCell(null), csvCell(undefined), csvCell(false)], ["", "", "false"]);
+check(
+  "csv: BOM, header, CRLF",
+  toCsv([{ a: 1, b: "x" }], [{ header: "A", value: (r) => r.a }, { header: "B", value: (r) => r.b }]),
+  "﻿A,B\r\n1,x\r\n",
+);
+check("csv: file name", csvFileName("Audit log!", new Date("2026-12-05T10:00:00Z")), "audit-log-2026-12-05.csv");
+
+// --- Dialog rules ----------------------------------------------------------
+const p = (x: Partial<ActionPreview> = {}): ActionPreview => ({ changes: [], undoable: true, warnings: [], ...x });
+check("reason required", reasonProblem("  ") !== null, true);
+check("reason too short", reasonProblem("ab") !== null, true);
+check("reason fine", reasonProblem("Asked by the owner, ticket 41"), null);
+check("reason too long", reasonProblem("x".repeat(501)) !== null, true);
+check("confirm: no token means nothing to type", confirmMatches(undefined, ""), true);
+check("confirm: exact, trimmed", [confirmMatches("a@b.co", " a@b.co "), confirmMatches("a@b.co", "A@b.co")], [true, false]);
+check("submit needs a preview", canSubmit({ preview: null, reason: "good reason", typed: "", busy: false }), false);
+check("submit needs the typed token", canSubmit({ preview: p({ confirmText: "slug" }), reason: "good reason", typed: "slu", busy: false }), false);
+check("submit ok", canSubmit({ preview: p({ confirmText: "slug" }), reason: "good reason", typed: "slug", busy: false }), true);
+check("submit blocked while busy", canSubmit({ preview: p(), reason: "good reason", typed: "", busy: true }), false);
+check("undo line: can't be undone", undoLine({ undoable: false, undoHint: "There is no restore." }), "This can't be undone. There is no restore.");
+check("undo line: undoable with hint", undoLine({ undoable: true, undoHint: "Unsuspend from this page." }), "You can undo this: unsuspend from this page.");
+check("undo line: undoable", undoLine({ undoable: true }), "You can undo this later.");
+
+// --- A's action results ----------------------------------------------------
+check("server error split", splitServerError("CONFLICT: Transfer ownership first."), { code: "CONFLICT", message: "Transfer ownership first." });
+check("server error without a code", splitServerError("Oops"), { code: null, message: "Oops" });
+check("conflict gets the reload hint", actionOutcome({ serverError: "CONFLICT: Changed elsewhere." }, "ok"), { error: "Changed elsewhere. Something else changed first." });
+check("confirm mismatch shows A's message, not the code", actionOutcome({ serverError: "CONFIRM_MISMATCH: Type the email exactly." }, "ok"), { error: "Type the email exactly." });
+check("validation errors read", actionOutcome({ validationErrors: { reason: { _errors: ["Too short"] } } }, "ok"), { error: "Too short" });
+check("no answer", "error" in actionOutcome(undefined, "ok"), true);
+check("ok with auditId", actionOutcome({ data: { changed: true, auditId: "a1" } }, "Done."), { ok: "Done.", auditId: "a1", data: { changed: true, auditId: "a1" } });
+check("unchanged says so", (actionOutcome({ data: { changed: false, auditId: null } }, "Done.") as { ok: string }).ok, "Nothing to change: it was already this way.");
+check("ok text from data", (actionOutcome({ data: { revoked: 3 } }, (d) => `${d.revoked} ended`) as { ok: string }).ok, "3 ended");
+
+// --- Routes, tabs, sections, palette ---------------------------------------
+check("account route default tab has no query", adminRoutes.account("u1"), "/dashboard/admin/accounts/u1");
+check("account route tab", adminRoutes.account("u1", "security"), "/dashboard/admin/accounts/u1?tab=security");
+check("pickTab falls back to the first", [pickTab(ACCOUNT_TABS, "money"), pickTab(ACCOUNT_TABS, "nope"), pickTab(ACCOUNT_TABS, undefined)], ["money", "profile", "profile"]);
+check("audit route with filters", adminRoutes.audit({ targetId: "u1", action: undefined }), "/dashboard/admin/audit?targetId=u1");
+check("sections in order", ADMIN_SECTIONS.map((s) => s.label), ["Accounts", "Workspaces", "Money", "Operations", "Audit"]);
+check("section of a record page", adminSectionFor("/dashboard/admin/accounts/u1")?.key, "accounts");
+check("section of a billing page", adminSectionFor("/dashboard/admin/billing/recoveries")?.key, "money");
+check("no section outside the console", adminSectionFor("/dashboard/students"), null);
+check("palette: nothing for non-admins", adminPaletteLinks(["/dashboard", "/dashboard/students"]), []);
+const extra = adminPaletteLinks(["/dashboard/admin/accounts", "/dashboard/admin/billing"]).map((l) => l.href);
+check("palette: search and views the sidebar lacks", [extra[0], extra.includes("/dashboard/admin/billing/recoveries"), extra.includes("/dashboard/admin/accounts")], ["/dashboard/admin/search", true, false]);
+check("palette: no duplicates", new Set(extra).size, extra.length);
+
+// --- Accounts and workspaces filters ---------------------------------------
+const af = readFilters({ q: "thandi", kind: "parent", twoFactor: "no", neverSignedIn: "yes", sort: "name", cursor: "c9" }, ACCOUNT_FILTERS);
+const ai = accountQueryInput(af);
+check("accounts input", [ai.q, ai.kind, ai.twoFactor, ai.neverSignedIn, ai.emailVerified, ai.sort, ai.cursor, ai.limit], ["thandi", "parent", false, true, undefined, "name", "c9", 50]);
+check("accounts export drops the cursor and sends booleans", exportHref("users", af), "/api/admin/export/users?kind=parent&neverSignedIn=true&q=thandi&sort=name&twoFactor=false");
+check("export with no filters", exportHref("audit", {}), "/api/admin/export/audit");
+const wi = workspaceQueryInput(readFilters({ state: "PAST_DUE", suspended: "yes", tier: "GOLD" }, WORKSPACE_FILTERS));
+check("workspaces input", [wi.state, wi.suspended, wi.tier], ["PAST_DUE", true, undefined]);
+
+// --- Home ------------------------------------------------------------------
+const zero: PlatformKpis = {
+  accountsByKind: {}, newAccounts7d: 0, workspacesByState: {}, suspendedWorkspaces: 0, mrrCents: 0, collected30dCents: 0,
+  failedPayments7d: { count: 0, cents: 0 }, overdueCents: 0, openSupportQueries: 0, newEnquiries7d: 0,
+  emailFailures24h: 0, jobFailures24h: 0, webhookFailures24h: 0, providerEventFailures24h: 0,
+};
+check("attention: nothing on a quiet day", attentionItems(zero), []);
+check(
+  "attention: payments first, singular wording",
+  attentionItems({ ...zero, failedPayments7d: { count: 1, cents: 100 }, openSupportQueries: 2, workspacesByState: { PAST_DUE: 1 } }).map((a) => a.label),
+  ["1 payment failed in the last 7 days", "1 workspace is past due", "2 support queries are open"],
+);
+
+// --- Impersonation timer ---------------------------------------------------
+const t0 = Date.parse("2026-12-05T10:00:00Z");
+check("minutes left rounds up", minutesLeft("2026-12-05T10:29:01Z", t0), 30);
+check("minutes left never negative", [minutesLeft("2026-12-05T09:00:00Z", t0), minutesLeft("not a date", t0)], [0, 0]);
+
+console.log(failures ? `\n${failures} FAILED` : "\nALL PASS");
+process.exit(failures ? 1 : 0);

@@ -99,7 +99,7 @@ const TUTOR_NAV_ITEMS: ReadonlyArray<NavItem> = [
 // the shared pages every role has.
 const ADMIN_NAV_ITEMS: ReadonlyArray<NavItem> = [
   { icon: Home, hue: "home", label: "Dashboard", link: "/dashboard", description: "Platform overview" },
-  { icon: UserCog, hue: "users", label: "Users", link: "/dashboard/manage-users", description: "Manage accounts" },
+  { icon: UserCog, hue: "users", label: "Users", link: "/dashboard/admin/accounts", description: "Manage accounts" },
   { icon: Bell, hue: "inbox", label: "Notifications", link: "/dashboard/notifications", description: "Updates" },
 ];
 

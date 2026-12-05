@@ -136,14 +136,40 @@ const BY_PERSONA: Record<Persona, NavSection[]> = {
   ],
   admin: [
     { items: [HOME, INBOX] },
+    // The Nexa admin console (5 Dec): five sections, each page's ribbon has
+    // the section's other views (src/components/admin/routes.ts).
     {
-      label: "Platform",
+      label: "Accounts",
       items: [
-        { label: "Users", href: "/dashboard/manage-users", icon: "users", keywords: ["accounts"], requires: "admin.console" },
-        { label: "Billing", href: "/dashboard/admin/billing", icon: "billing", keywords: ["workspaces", "trial", "comp", "discount", "paystack"], requires: "admin.console", billing: true },
+        { label: "Accounts", href: "/dashboard/admin/accounts", icon: "users", keywords: ["users", "people", "suspend", "impersonate", "password", "2fa", "merge"], requires: "admin.console" },
+      ],
+    },
+    {
+      label: "Workspaces",
+      items: [
+        { label: "Workspaces", href: "/dashboard/admin/workspaces", icon: "gradebook", keywords: ["organisations", "tutors", "trial", "comp", "tier", "credits", "suspend"], requires: "admin.console" },
+      ],
+    },
+    {
+      label: "Money",
+      items: [
+        // The billing admin pages until the money screens land (admin.md 4).
+        { label: "Billing", href: "/dashboard/admin/billing", icon: "billing", keywords: ["invoices", "trial", "comp", "credit note", "paystack", "refund"], requires: "admin.console", billing: true },
+        { label: "Discount codes", href: "/dashboard/admin/billing/discount-codes", icon: "fees", keywords: ["coupon", "promo", "redemptions"], requires: "admin.console", billing: true },
+      ],
+    },
+    {
+      label: "Operations",
+      items: [
         { label: "Support", href: "/dashboard/admin/support", icon: "inbox", keywords: ["queries", "help", "feedback", "problems"], requires: "admin.console" },
-        { label: "Onboarding", href: "/dashboard/admin/onboarding", icon: "users", keywords: ["organisations", "set up", "rollout", "branches"], requires: "admin.console" },
         { label: "Enquiries", href: "/dashboard/admin/enquiries", icon: "inbox", keywords: ["contact form", "access requests", "leads", "organisations"], requires: "admin.console" },
+        { label: "Onboarding", href: "/dashboard/admin/onboarding", icon: "users", keywords: ["organisations", "set up", "rollout", "branches"], requires: "admin.console" },
+      ],
+    },
+    {
+      label: "Audit",
+      items: [
+        { label: "Audit log", href: "/dashboard/admin/audit", icon: "assignment", keywords: ["history", "who", "changes", "log"], requires: "admin.console" },
       ],
     },
   ],
