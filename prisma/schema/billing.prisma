@@ -277,6 +277,9 @@ model BillingConfig {
   trialDays                       Int       @default(14)
   periodDays                      Int       @default(30)
   retentionMonthsAfterLastPayment Int       @default(2)
+  /// The supplier on a tax invoice (contracts/admin.md 8.8).
+  legalName                       String?   @db.VarChar(200)
+  address                         String?   @db.VarChar(500)
   updatedAt                       DateTime  @updatedAt
 }
 
@@ -374,6 +377,8 @@ model Subscription {
   billingEmail         String
   legalName            String?
   customerVatNumber    String?
+  /// The customer's address on a tax invoice (contracts/admin.md 8.8).
+  billingAddress       String?            @db.VarChar(500)
   compedUntil          DateTime?
   readOnlySince        DateTime?
   cancelAtPeriodEnd    Boolean            @default(false)
@@ -480,6 +485,8 @@ model PlatformInvoice {
   attemptCount     Int                   @default(0)
   nextAttemptAt    DateTime?
   dunningStage     DunningStage          @default(NONE)
+  /// Both parties' tax details when issued (contracts/admin.md 8.8), so later edits never rewrite it.
+  taxDetails       Json?
 
   workspace       Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   lines           PlatformInvoiceLine[]
@@ -1034,4 +1041,70 @@ model AiAssistRun {
 
   @@index([workspaceId, feature, createdAt])
   @@index([userId, createdAt])
+}
+
+/**
+ * -------------------------------------------------------------------------
+ * The books (contracts/admin.md 8.5 to 8.7)
+ * -------------------------------------------------------------------------
+ */
+
+/// A month of Nexa's own invoices, Johannesburg time. Closed: its platform invoices can't change.
+model AccountingPeriod {
+  /// "YYYY-MM"
+  month        String    @id
+  closedAt     DateTime
+  closedById   String
+  reopenedAt   DateTime?
+  reopenedById String?
+  reopenReason String?   @db.VarChar(500)
+}
+
+enum ReconciliationKind {
+  MISSING_LOCAL
+  MISSING_PROVIDER
+  AMOUNT_MISMATCH
+  STATUS_MISMATCH
+  FEE_MISMATCH
+  REFUND_MISMATCH
+}
+
+enum ReconciliationStatus {
+  OPEN
+  RESOLVED
+}
+
+/// One difference between the provider's records and ours, stored once per day, kind and reference.
+model ReconciliationItem {
+  id             String               @id @default(cuid())
+  day            DateTime             @db.Date
+  kind           ReconciliationKind
+  reference      String
+  paymentId      String?
+  refundId       String?
+  localCents     Int?
+  providerCents  Int?
+  detail         Json
+  status         ReconciliationStatus @default(OPEN)
+  resolvedById   String?
+  resolvedAt     DateTime?
+  resolutionNote String?              @db.VarChar(1000)
+  createdAt      DateTime             @default(now())
+
+  @@unique([day, kind, reference])
+  @@index([status, day])
+}
+
+/// Monthly recurring revenue per workspace at the end of a month, frozen so late payments never rewrite it.
+model RevenueSnapshot {
+  /// "YYYY-MM", Johannesburg time
+  month       String
+  workspaceId String
+  mrrCents    Int
+  /// { CORE: seats, PLUS: seats, PRO: seats }
+  tierMix     Json
+  takenAt     DateTime @default(now())
+
+  @@id([month, workspaceId])
+  @@index([workspaceId])
 }

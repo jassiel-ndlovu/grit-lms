@@ -77,8 +77,8 @@ export interface PaymentProvider {
   /** Throws InvalidSignatureError. */
   verifyWebhook(rawBody: string, headers: Headers): NormalisedEvent;
 
-  /** Reconciliation only. */
-  listTransactions(input: { from: Date; to: Date }): Promise<Array<{ reference: string; status: string; amountCents: Cents }>>;
+  /** Reconciliation only. `feeCents` and `paidAt` when the provider gives them. */
+  listTransactions(input: { from: Date; to: Date }): Promise<Array<{ reference: string; status: string; amountCents: Cents; feeCents?: Cents | null; paidAt?: Date | null }>>;
 }
 
 export class InvalidSignatureError extends Error {

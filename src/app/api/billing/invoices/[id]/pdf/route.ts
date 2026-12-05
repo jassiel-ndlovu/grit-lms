@@ -8,6 +8,7 @@ import { NextResponse } from "next/server";
 
 import { renderInvoicePdf } from "@/features/billing/invoice-pdf";
 import { getPlatformInvoiceFor } from "@/features/billing/queries";
+import { readTaxDetails } from "@/features/billing/tax";
 import { prisma } from "@/lib/db";
 import { getViewer } from "@/lib/viewer";
 import { can } from "@/lib/viewer-core";
@@ -23,7 +24,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const row = await prisma.platformInvoice.findUnique({
     where: { id },
     select: {
-      workspaceId: true, dueAt: true, vatRateBps: true,
+      workspaceId: true, dueAt: true, vatRateBps: true, taxDetails: true,
       workspace: { select: { name: true, timezone: true, subscription: { select: { legalName: true, customerVatNumber: true, billingEmail: true } } } },
     },
   });
@@ -32,6 +33,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const inv = await getPlatformInvoiceFor(row.workspaceId, { id });
   const sub = row.workspace.subscription;
+  // Issued since batch 3: the details stored then. Older invoices: today's.
+  const tax = readTaxDetails(row.taxDetails);
   const bytes = await renderInvoicePdf({
     number: inv.number,
     status: inv.status,
@@ -40,7 +43,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     paidAt: inv.paidAt ? new Date(inv.paidAt) : null,
     periodStart: new Date(inv.periodStart),
     periodEnd: new Date(inv.periodEnd),
-    billTo: { name: row.workspace.name, legalName: sub?.legalName ?? null, vatNumber: sub?.customerVatNumber ?? null, email: sub?.billingEmail ?? null },
+    billTo: tax
+      ? { name: tax.customer.name || row.workspace.name, legalName: tax.customer.legalName, vatNumber: tax.customer.vatNumber, address: tax.customer.address, email: sub?.billingEmail ?? null }
+      : { name: row.workspace.name, legalName: sub?.legalName ?? null, vatNumber: sub?.customerVatNumber ?? null, email: sub?.billingEmail ?? null },
+    supplier: tax?.supplier ?? null,
+    taxInvoice: tax ? tax.vatRegistered : undefined,
     lines: inv.lines,
     subtotalCents: inv.subtotalCents,
     discountCents: inv.discountCents,

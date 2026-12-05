@@ -15,6 +15,10 @@ import {
 } from "../src/features/admin/console/core";
 import { permissionsFor, type NexaStaffRole } from "../src/lib/viewer-core";
 import { nextInvoiceNumber } from "../src/features/payments/settlement-rules";
+import {
+  addMonths, agingBucket, compareSettlementDay, dayBounds, dayValue, grossChurnBps, invoiceNumberGaps, jhbDay, jhbMonth, monthEnd, monthStart,
+  mrrFromLines, nrrBps, periodCloseProblem, periodIsClosed, revenueMovements,
+} from "../src/features/admin/console/books-core";
 
 let failures = 0;
 function check(name: string, got: unknown, want: unknown) {
@@ -169,6 +173,46 @@ check("csv quotes", csvCell('a,"b"'), '"a,""b"""');
 check("csv formula neutralised", csvCell("=HYPERLINK(1)").startsWith("'") || csvCell("=HYPERLINK(1)").startsWith("\"'"), true);
 check("csv null empty", csvCell(null), "");
 check("csv lines", toCsv(["a", "b"], [[1, "x"]]), "a,b\r\n1,x\r\n");
+
+/* The books (8.5 to 8.8) */
+check("Johannesburg month runs two hours ahead of UTC", jhbMonth(new Date("2026-11-30T22:30:00Z")), "2026-12");
+check("Johannesburg day", [jhbDay(new Date("2026-12-05T21:59:00Z")), jhbDay(new Date("2026-12-05T22:00:00Z"))], ["2026-12-05", "2026-12-06"]);
+check("month bounds", [monthStart("2026-12").toISOString(), monthEnd("2026-12").toISOString()], ["2026-11-30T22:00:00.000Z", "2026-12-31T22:00:00.000Z"]);
+check("add months across years", [addMonths("2026-12", 1), addMonths("2026-01", -1), addMonths("2026-05", -12)], ["2027-01", "2025-12", "2025-05"]);
+check("day bounds and stored value", [dayBounds("2026-12-05").start.toISOString(), dayValue("2026-12-05").toISOString()], ["2026-12-04T22:00:00.000Z", "2026-12-05T00:00:00.000Z"]);
+let badDay = false;
+try { dayBounds("2026-02-30"); } catch { badDay = true; }
+check("no such day", badDay, true);
+check("can't close a month before it ends", periodCloseProblem({ month: "2026-12", now: new Date("2026-12-31T21:59:00Z"), drafts: 0 }), "NOT_ENDED");
+check("can close after", periodCloseProblem({ month: "2026-12", now: new Date("2026-12-31T22:00:00Z"), drafts: 0 }), null);
+check("drafts block closing", periodCloseProblem({ month: "2026-11", now: t0, drafts: 2 }), "HAS_DRAFTS");
+check("closed, reopened, closed again", [periodIsClosed(null), periodIsClosed({ closedAt: at(0), reopenedAt: null }), periodIsClosed({ closedAt: at(0), reopenedAt: at(5) }), periodIsClosed({ closedAt: at(10), reopenedAt: at(5) })], [false, true, false, true]);
+check("number gaps", invoiceNumberGaps(2026, ["NX-2026-000001", "NX-2026-000002", "NX-2026-000005", "NX-2025-000003", "junk"]), { first: "NX-2026-000001", last: "NX-2026-000005", count: 3, gaps: ["NX-2026-000003", "NX-2026-000004"] });
+check("no numbers", invoiceNumberGaps(2027, []), { first: null, last: null, count: 0, gaps: [] });
+const L = (kind: string, amountCents: number, quantity = 1, tierKey: string | null = null) => ({ kind, amountCents, quantity, tierKey });
+check("mrr: seats and add-ons less discount; no catch-up or VAT", mrrFromLines([L("ADVANCE", 10_000, 10, "CORE"), L("ADVANCE", 6_000, 3, "PLUS"), L("ADDON", 2_000), L("DISCOUNT", -1_000), L("CATCH_UP", 500), L("VAT", 2_500)]), { mrrCents: 17_000, tierMix: { CORE: 10, PLUS: 3 } });
+check("mrr: a waived invoice is 0", mrrFromLines([L("ADVANCE", 10_000, 5, "CORE"), L("VAT", 1_500), L("COMP", -11_500)]).mrrCents, 0);
+const M = (o: Record<string, number>) => new Map(Object.entries(o));
+check("movements", revenueMovements(M({ a: 100, b: 100, c: 100, d: 100 }), M({ a: 150, b: 60, c: 100, e: 40, f: 70 }), new Set(["f"])), { newCents: 40, expansionCents: 50, contractionCents: 40, churnCents: 100, reactivationCents: 70 });
+check("nrr", [nrrBps(M({ a: 100, b: 100 }), M({ a: 150, c: 500 })), nrrBps(M({}), M({ a: 1 }))], [7_500, null]);
+check("gross churn", [grossChurnBps(400, { churnCents: 100, contractionCents: 40 }), grossChurnBps(0, { churnCents: 0, contractionCents: 0 })], [3_500, null]);
+const asOf = new Date("2026-12-05T10:00:00Z");
+const ago = (d: number) => new Date(asOf.getTime() - d * 86_400_000);
+check("aging buckets", [agingBucket(new Date("2026-12-06T00:00:00Z"), asOf), agingBucket(ago(0), asOf), agingBucket(ago(30), asOf), agingBucket(ago(31), asOf), agingBucket(ago(61), asOf), agingBucket(ago(91), asOf)], [null, "0-30", "0-30", "31-60", "61-90", "90+"]);
+const day5 = dayBounds("2026-12-05");
+const inDay = new Date("2026-12-05T10:00:00Z");
+const P = (reference: string, status: string, amountCents: number, feeCents: number | null = null, paidAt: Date | null = inDay) => ({ reference, status, amountCents, feeCents, paidAt });
+const Lp = (reference: string, status: string, amountCents: number, feeCents: number | null = null, paidAt: Date | null = inDay) => ({ id: `p-${reference}`, reference, status, amountCents, feeCents, paidAt });
+const found = compareSettlementDay(day5, [
+  P("nx-ok", "success", 1000, 30), P("nx-missing", "success", 500), P("nx-amount", "success", 900), P("nx-fee", "success", 1000, 35), P("nx-pending", "success", 700),
+  P("nx-failed", "failed", 400), P("other-integration", "success", 999), P("nx-yesterday", "success", 100, null, new Date("2026-12-04T10:00:00Z")),
+], [
+  Lp("nx-ok", "SUCCEEDED", 1000, 30), Lp("nx-amount", "SUCCEEDED", 1000), Lp("nx-fee", "SUCCEEDED", 1000, 30), Lp("nx-pending", "PENDING", 700, null, null),
+  Lp("nx-failed", "SUCCEEDED", 400), Lp("nx-gone", "REFUNDED", 300),
+]);
+check("settlement findings", found.map((f) => `${f.kind}:${f.reference}`).sort(), [
+  "AMOUNT_MISMATCH:nx-amount", "FEE_MISMATCH:nx-fee", "MISSING_LOCAL:nx-missing", "MISSING_PROVIDER:nx-gone", "STATUS_MISMATCH:nx-failed", "STATUS_MISMATCH:nx-pending",
+]);
 
 /* Impersonation cookie */
 const signed = signCookieValue("token123", "secret");

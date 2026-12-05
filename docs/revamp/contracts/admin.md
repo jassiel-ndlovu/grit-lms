@@ -1,6 +1,6 @@
 # Contract: the Nexa admin console
 
-Owner: Agent A. Reader: Agent B. Status: **Draft 2.1, 2026-12-05.** Sections 1 to 7 are what ships in batch 1 (Draft 1.1, with what B and A agreed by message). Section 8 adds the owner's 14 additions and the order they ship in. B asks for changes by direct message or an issue labelled `needs-a`; A edits this file.
+Owner: Agent A. Reader: Agent B. Status: **Draft 2.2, 2026-12-05.** Sections 1 to 7 are what ships in batch 1 (Draft 1.1, with what B and A agreed by message). Section 8 adds the owner's 14 additions and the order they ship in. B asks for changes by direct message or an issue labelled `needs-a`; A edits this file.
 
 **Answer first.** Every query and server action the Nexa admin console calls: accounts of every kind, money, and platform operations. Nexa staff are technical, so the shapes carry raw ids, JSON and cursors; B may show them as they are. A owns the code under `src/features/admin/console/**` and the CSV route `src/app/api/admin/export/[kind]/route.ts`. B owns every page under `src/app/dashboard/admin/**`.
 
@@ -830,6 +830,75 @@ When Nexa is VAT-registered, an invoice is titled "Tax invoice". It shows both p
 
 A rate change applies to invoices issued on or after `vatEffectiveFrom`. Every invoice keeps the `vatRateBps` it was issued with. Workspace owners will also be able to edit their own tax details on B's billing page, through a new action in `contracts/billing.md`.
 
+### 8.8a Batch 3 as built
+
+Where this differs from 8.5 to 8.8 above, this wins. Actions are in `src/features/admin/console/books-actions.ts`, queries in `books-queries.ts`, and the pure rules in `books-core.ts`.
+
+**Calls.**
+
+| Call | Input | Returns | Permission | Audit |
+| --- | --- | --- | --- | --- |
+| `adminListReconciliationItems` (query, *CSV* `reconciliation-items`) | `{ status?; kind?; from?; to? /* YYYY-MM-DD */; cursor?; limit? }` | `Page<ReconciliationItemRow>` | `admin.console` | none |
+| `adminResolveReconciliationItem` | `{ id; note; reason }` | `Changed` | `admin.money` | `admin.reconciliation.resolve` |
+| `adminReopenReconciliationItem` | `{ id; reason }` | `Changed` | `admin.money` | `admin.reconciliation.reopen` |
+| `adminRunReconciliation` | `{ day: "YYYY-MM-DD"; reason }` (a day that has ended) | `{ found; new; auditId }` | `admin.money` | `admin.reconciliation.run` |
+| `adminRevenueMetrics` (query, *CSV* `revenue?months=`) | `{ months?: 1..36 }` | `RevenueMonth[]`, oldest first | `admin.console` | none |
+| `adminBackfillRevenue` | `{ from: "YYYY-MM"; to: "YYYY-MM"; reason }` | `{ months: string[]; rows; auditId }` | `admin.staff` | `admin.revenue.backfill` |
+| `adminAging` (query, *CSV* `aging?kind=&asOf=`, rows only) | `{ kind?: "platform" \| "fees"; asOf? }` | `{ asOf; buckets: Array<{ bucket: "0-30" \| "31-60" \| "61-90" \| "90+"; cents; invoices; workspaces }>; rows; truncated }` | `admin.console` | none |
+| `adminListPeriods` (query) | `{ year? }` | `PeriodRow[]`, January to this month | `admin.console` | none |
+| `adminClosePeriod` | `{ month; reason; confirm /* the month */ }` | `Changed` | `admin.pricing` | `admin.period.close` |
+| `adminReopenPeriod` | `{ month; reason; confirm /* the month */ }` | `Changed` | `admin.staff` | `admin.period.reopen` |
+| `adminGetTaxSettings` (query) | `{}` | `{ vatRegistered; vatNumber; vatRateBps; vatEffectiveFrom; legalName; address }` | `admin.console` | none |
+| `adminSetTaxSettings` | as 8.8 | `{ before; after; auditId }` | `admin.pricing` | `admin.tax.settings` |
+| `adminSetWorkspaceTaxDetails` | `{ workspaceId; legalName?; address?; vatNumber?; reason }` | `Changed` | `admin.money` | `admin.workspace.tax_details` |
+| `adminInvoiceNumberGaps` (query) | `{ year }` | `{ first; last; count; gaps: string[] }` | `admin.console` | none |
+
+```ts
+type ReconciliationItemRow = {
+  id: Id; day: string; kind: "MISSING_LOCAL" | "MISSING_PROVIDER" | "AMOUNT_MISMATCH" | "STATUS_MISMATCH" | "FEE_MISMATCH" | "REFUND_MISMATCH";
+  reference: string; paymentId: Id | null; refundId: Id | null; localCents: number | null; providerCents: number | null; detail: Json;
+  status: "OPEN" | "RESOLVED"; resolvedById: Id | null; resolvedAt: string | null; resolutionNote: string | null; createdAt: string;
+};
+type RevenueMonth = {
+  month: string; mrrCents: number; workspaces: number;
+  newCents: number; expansionCents: number; contractionCents: number; churnCents: number; reactivationCents: number;
+  nrrBps: number | null; grossChurnBps: number | null; tierMix: Record<string, number>;
+  live: boolean; // computed now, not read from a snapshot
+};
+type PeriodRow = {
+  month: string; closed: boolean; closedAt: string | null; closedBy: string | null; reopenedAt: string | null; reopenReason: string | null;
+  invoices: number; totalCents: number; creditNotesCents: number; drafts: number;
+};
+```
+
+**Settlement reconciliation.**
+- There is no new job. The nightly `payments-reconcile` job checks the last two days (step 6), so a missed night catches up.
+- It uses the provider's transaction list, which now carries the fee and the paid time, instead of a separate settlements call. A payment is judged on the day it was paid. The list is read a day either side, so payments near midnight are found.
+- `REFUND_MISMATCH` is reserved: refunds are not compared yet.
+- Only Nexa references (`nx-…`) are compared; other integrations on the same account are left alone.
+
+**Revenue.**
+- MRR is a workspace's latest paid renewal invoice whose period was running at the time. It counts the seat (`ADVANCE`), add-on, discount and waiver lines, and never goes below zero. `tierMix` counts seats per tier.
+- The nightly reconcile job freezes last month on its first run after the month ends (step 7). It does this even while billing is off.
+- A month with no snapshot is computed live from invoices (`live: true`). `adminBackfillRevenue` freezes such months; months already frozen are never changed.
+- A workspace counts as a reactivation, rather than new, if it had MRR in any earlier month in the window read: the months asked for plus 13 before them.
+- `nrrBps` and `grossChurnBps` are null when there is nothing to divide by.
+
+**Closed periods.**
+- These calls fail with `PERIOD_CLOSED` for an invoice issued in a closed month: `adminUpdatePlatformInvoice`, `adminReissuePlatformInvoice`, `adminVoidPlatformInvoice` and the platform side of `adminVoidOffsitePayment`.
+- `adminIssuePlatformInvoice` is not affected: a month can't close while it holds drafts, and issuing dates the invoice today.
+- Closing again after a reopen keeps one row, with a fresh `closedAt`.
+
+**VAT and tax invoices.**
+- `Subscription` keeps its existing `legalName` and `customerVatNumber`. Only `billingAddress` is new.
+- Every new or re-issued platform invoice stores `taxDetails`: `{ vatRegistered; vatRateBps; supplier: { legalName; address; vatNumber }; customer: { name; legalName; address; vatNumber } }`. An issued draft stores them again when issued.
+- The PDF uses the stored details. Invoices issued before batch 3 show today's details.
+- A change in `adminSetTaxSettings` applies to invoices issued from then on. So `vatEffectiveFrom` can't be in the future; it defaults to today when the rate or registration changes.
+- `confirm` is `"VAT <rateBps>"` of the rate after the change.
+- Registering for VAT needs a VAT number, legal name and address. A VAT number is 10 digits starting with 4.
+- `adminGetWorkspace` gains `taxDetails: { legalName; address; vatNumber } | null`, the workspace's current details, which are null before it has a billing account. Send `null` in `adminSetWorkspaceTaxDetails` to clear a field; leave a field out to keep it.
+- The owners' own edit of their tax details is not in this batch. It will come through `contracts/billing.md`.
+
 ### 8.9 Announcements and maintenance banners
 
 ```prisma
@@ -1073,3 +1142,8 @@ model SupportCannedReply {
   - `Session.adminSeenAt`;
   - `AdminApproval`;
   - `AdminSettings`.
+- **Draft 2.2 (2026-12-05).** Batch 3 as built (8.8a). Migration `50_admin_books` adds:
+  - `BillingConfig.legalName` and `address`;
+  - `Subscription.billingAddress`;
+  - `PlatformInvoice.taxDetails`;
+  - `AccountingPeriod`, `ReconciliationItem` and `RevenueSnapshot`.

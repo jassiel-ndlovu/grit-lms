@@ -3,6 +3,31 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
+## 2026-12-05 Admin console batch 3, the books, `revamp/a-admin-books`
+
+**Production:** #298 merged. `49_admin_staff` was then applied to production with the owner's OK. First the backup branch `backup-admin-staff-20261205` was taken; `migrate status` showed only 49 pending. Production is up to date.
+
+**Done (contract 8.5 to 8.8, as built in 8.8a):**
+- **Closed periods:** `AccountingPeriod`, with close and reopen calls. Invoices issued in a closed month can't be edited, re-issued or voided, and their offsite payments can't be voided (`PERIOD_CLOSED`).
+- **VAT and tax invoices:**
+  - Nexa's legal name and address are in `BillingConfig`, and the workspace's address in `Subscription.billingAddress`.
+  - Every new invoice stores both parties' details in `taxDetails`, and the PDF reads them.
+  - New calls for tax settings, workspace tax details and invoice number gaps.
+- **Settlement reconciliation:** the nightly `payments-reconcile` job compares the provider's list with ours for the last two days, and stores each difference once as a `ReconciliationItem`. Admins can list, resolve, reopen and re-run.
+- **Revenue:** MRR from renewal invoices, with movements, NRR and gross churn, plus aging buckets. The nightly job freezes each ended month as `RevenueSnapshot`; `adminBackfillRevenue` freezes older months.
+- **Also:** CSV kinds `reconciliation-items`, `revenue` and `aging`; checks in `scripts/check-admin-console.ts`.
+- **Migration** `50_admin_books`, additive.
+
+**Next:** batch 4, usage (workspace caps, AI usage and cost, feature flags).
+
+**Blocked on the other agent:** B's books screens are built against 8.8a.
+
+**Questions for the owner:**
+- OK to apply `50_admin_books` to production right after the merge, as with 48 and 49?
+- Run `adminBackfillRevenue` for past months once it's live? Until then, past months are computed live and can still change if an old invoice changes.
+- Should the billing job's own voids be blocked in closed months too? When a new checkout starts, it voids that workspace's older unpaid OPEN invoices, even ones issued in a closed month. This batch blocks only admin changes.
+- Nexa's legal name and address for tax invoices: set them in the console once B's screen is up. Registering for VAT requires them.
+
 ## 2026-12-05 Admin console batch 2, console security, `revamp/a-admin-security`
 
 **Production:** #296 merged. `48_admin_console` was then applied to production with the owner's OK. First the backup branch `backup-admin-console-20261205` was taken; `migrate status` showed only 48 pending, and preview already had it. Production is up to date.

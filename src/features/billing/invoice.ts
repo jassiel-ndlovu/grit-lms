@@ -22,6 +22,7 @@ import {
 } from "./data";
 import { billedTier, buildPeriodInvoice, derivedTier, highestTierDuring } from "./pricing";
 import { courseTierAtStart } from "./queries";
+import { taxDetailsSnapshot } from "./tax";
 
 type Tx = Prisma.TransactionClient;
 
@@ -83,6 +84,7 @@ export async function createFirstInvoice(workspaceId: string, now = new Date()) 
       data: {
         number,
         workspaceId,
+        taxDetails: await taxDetailsSnapshot(tx, workspaceId),
         opensPeriodStart: now,
         status: "OPEN",
         subtotalCents: draft.subtotalCents,
@@ -189,6 +191,7 @@ export async function buildRenewalInvoice(
       data: {
         number,
         workspaceId,
+        taxDetails: await taxDetailsSnapshot(tx, workspaceId),
         opensPeriodStart: at,
         closesPeriodId: period.id,
         status: "OPEN",

@@ -10,12 +10,17 @@
  *      transaction we hold as unpaid is settled; one we have no row for is
  *      reported to Sentry.
  *   5. The sole-proprietor lifetime limit: warn at 70% and 90%.
+ *   6. Settlement check of the last two Johannesburg days: each difference
+ *      is stored once as a ReconciliationItem (contracts/admin.md 8.5).
+ *   7. On the first run after a month ends, its revenue snapshot (8.6).
  */
 
 import "server-only";
 
 import * as Sentry from "@sentry/nextjs";
 
+import { jhbDay, jhbMonth, addMonths } from "@/features/admin/console/books-core";
+import { reconcileSettlementDay, snapshotRevenue } from "@/features/admin/console/books-data";
 import { prisma } from "@/lib/db";
 
 import { getProvider, type PaymentProvider } from "./provider";
@@ -37,12 +42,15 @@ export type ReconcileResult = {
   providerFixed: number;
   providerUnknown: number;
   lifetimeUsedBps: number;
+  /** New ReconciliationItem rows. */
+  settlementItems: number;
+  revenueSnapshotRows: number;
   errors: number;
 };
 
 export async function runReconcile(opts: { provider?: PaymentProvider; now?: Date } = {}): Promise<ReconcileResult> {
   const now = opts.now ?? new Date();
-  const r: ReconcileResult = { checked: 0, settled: 0, abandoned: 0, eventsRetried: 0, eventsGaveUp: 0, refundsSent: 0, refundsHeld: 0, providerListed: 0, providerFixed: 0, providerUnknown: 0, lifetimeUsedBps: 0, errors: 0 };
+  const r: ReconcileResult = { checked: 0, settled: 0, abandoned: 0, eventsRetried: 0, eventsGaveUp: 0, refundsSent: 0, refundsHeld: 0, providerListed: 0, providerFixed: 0, providerUnknown: 0, lifetimeUsedBps: 0, settlementItems: 0, revenueSnapshotRows: 0, errors: 0 };
   const lazyProvider = () => opts.provider ?? getProvider();
 
   // 1. Stale PENDING payments.
@@ -149,6 +157,25 @@ export async function runReconcile(opts: { provider?: PaymentProvider; now?: Dat
       level: r.lifetimeUsedBps >= 9_000 ? "error" : "warning",
       tags: { job: "payments-reconcile" },
     });
+  }
+
+  // 6. Settlement check: yesterday and the day before, so a missed run catches up.
+  for (const back of [2, 1]) {
+    const day = jhbDay(new Date(now.getTime() - back * 24 * 60 * MIN));
+    try {
+      r.settlementItems += (await reconcileSettlementDay(day, lazyProvider())).new;
+    } catch (e) {
+      r.errors++;
+      console.error("[reconcile] settlement", day, (e as Error).message);
+    }
+  }
+
+  // 7. Last month's revenue snapshot, once.
+  try {
+    r.revenueSnapshotRows = await snapshotRevenue(addMonths(jhbMonth(now), -1), now);
+  } catch (e) {
+    r.errors++;
+    console.error("[reconcile] revenue snapshot:", (e as Error).message);
   }
   return r;
 }

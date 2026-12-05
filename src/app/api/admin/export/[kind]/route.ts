@@ -7,6 +7,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { queryAuditFor, searchUsersFor, searchWorkspacesFor } from "@/features/admin/console/account-queries";
+import { agingFor, listReconciliationItemsFor, revenueFor } from "@/features/admin/console/books-queries";
 import { audit, requireAdmin } from "@/features/admin/console/client";
 import { AdminError, CSV_MAX_ROWS, toCsv } from "@/features/admin/console/core";
 import {
@@ -43,6 +44,9 @@ const EXPORTS: Record<string, (f: Filters) => Promise<unknown>> = {
   emails: (f) => listEmailsFor(f, max),
   "job-runs": (f) => listJobRunsFor({ ...f, ok: f.ok === undefined ? undefined : f.ok === "true" }, max),
   "webhook-deliveries": (f) => listWebhookDeliveriesFor(f, max),
+  "reconciliation-items": (f) => listReconciliationItemsFor(f, max),
+  revenue: (f) => revenueFor({ months: Number(f.months) || 12 }),
+  aging: (f) => agingFor({ kind: f.kind, asOf: f.asOf }).then((r) => r.rows),
 };
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
@@ -72,7 +76,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ kind
     admin = await requireAdmin();
   } catch (e) {
     if (e instanceof ViewerError) return NextResponse.json({ error: "Not allowed" }, { status: e.code === "UNAUTHENTICATED" ? 401 : 403 });
-    // Two-step sign-in, IP range or an old or idle admin session (contracts/admin.md 8.2).
+    // IP range or an old or idle admin session (contracts/admin.md 8.2).
     if (e instanceof AdminError) return NextResponse.json({ error: e.message, code: e.code }, { status: e.code === "REAUTH_REQUIRED" ? 401 : 403 });
     throw e;
   }
