@@ -417,6 +417,8 @@ async function addMessage(queryId: string, author: { userId: string | null; name
       select: qSelect,
     }),
   ]);
+  // The first staff answer starts the support timers (contracts/admin.md 8.14).
+  if (author.fromStaff && !internal) await prisma.supportQuery.updateMany({ where: { id: queryId, firstStaffReplyAt: null }, data: { firstStaffReplyAt: now } });
   if (!internal) {
     if (author.fromStaff) await tellRequester(q, "answered", input.body, author.name);
     else await tellAnswerers(q, "reply", input.body);

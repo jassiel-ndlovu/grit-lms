@@ -6,6 +6,7 @@
  * enquiries older than 12 months, and runs the at-risk rules (#216).
  */
 
+import { runRetention } from "@/features/admin/console/retention";
 import { pruneAuthEventIps } from "@/features/auth/abuse";
 import { pruneOldEnquiries } from "@/features/marketing/enquiries";
 import { pruneOldQueries } from "@/features/support/support";
@@ -27,7 +28,7 @@ const KEEP_DAYS = 30;
 const job = defineJob("housekeeping", async () => {
   const before = new Date(Date.now() - KEEP_DAYS * 24 * 60 * 60 * 1000);
   const { count } = await prisma.jobRun.deleteMany({ where: { startedAt: { lt: before } } });
-  return { prunedJobRuns: count, accountDeletions: await anonymiseDueAccounts(), parentSummaries: await queueWeeklyParentSummaries(), prunedEnquiries: await pruneOldEnquiries(), riskAlerts: await runRiskAlerts(), prunedWebhookDeliveries: await pruneWebhookDeliveries(), coverAccessEnded: await endCoverAccess(), enquiryFollowUps: await remindEnquiryFollowUps(), prunedWorkspaceEnquiries: await pruneOldWorkspaceEnquiries(), prunedStudyChats: await pruneStudyChats(), creditsExpired: await expireCredits(), prunedSupportQueries: await pruneOldQueries(), authEventIpsCleared: await pruneAuthEventIps() };
+  return { prunedJobRuns: count, accountDeletions: await anonymiseDueAccounts(), parentSummaries: await queueWeeklyParentSummaries(), prunedEnquiries: await pruneOldEnquiries(), riskAlerts: await runRiskAlerts(), prunedWebhookDeliveries: await pruneWebhookDeliveries(), coverAccessEnded: await endCoverAccess(), enquiryFollowUps: await remindEnquiryFollowUps(), prunedWorkspaceEnquiries: await pruneOldWorkspaceEnquiries(), prunedStudyChats: await pruneStudyChats(), creditsExpired: await expireCredits(), prunedSupportQueries: await pruneOldQueries(), authEventIpsCleared: await pruneAuthEventIps(), retention: await runRetention() };
 });
 export const GET = job.GET;
 export const POST = job.POST;

@@ -63,6 +63,8 @@ model User {
   suspendedById           String?
   /// Too many failed sign-ins, or locked by a Nexa admin (contracts/admin.md 8.10). Sign-in is refused until then.
   lockedUntil             DateTime?
+  /// Set when an admin merged this account into another (contracts/admin.md 8.15); the account is then closed.
+  mergedIntoUserId        String?
   /// The workspace whose staff made this account (a tutor-created student or parent). Only that workspace's staff may reset its password, issue sign-in codes or delete it. Null for accounts people made themselves: nobody else manages those.
   managedByWorkspaceId    String?
   managedByWorkspace      Workspace? @relation("ManagedUsers", fields: [managedByWorkspaceId], references: [id], onDelete: SetNull)
@@ -523,4 +525,75 @@ model AnnouncementDismissal {
 
   @@id([announcementId, userId])
   @@index([userId])
+}
+
+// Privacy for the admin console (contracts/admin.md 8.12, 8.13).
+enum DataRequestKind {
+  EXPORT
+  DELETION
+}
+
+enum DataRequestVia {
+  SELF
+  SUPPORT
+  EMAIL
+}
+
+enum DataRequestStatus {
+  RECEIVED
+  VERIFYING
+  IN_PROGRESS
+  DONE
+  REFUSED
+}
+
+/// A person's request to see or erase their data, with its 30-day clock.
+model DataRequest {
+  id             String            @id @default(cuid())
+  kind           DataRequestKind
+  userId         String
+  via            DataRequestVia
+  status         DataRequestStatus @default(RECEIVED)
+  receivedAt     DateTime          @default(now())
+  /// receivedAt + 30 days.
+  dueAt          DateTime
+  assignedToId   String?
+  verifiedAt     DateTime?
+  verifiedById   String?
+  /// How the person's identity was checked. Never the documents themselves.
+  verifiedHow    String?           @db.VarChar(500)
+  completedAt    DateTime?
+  /// What was done: export counts, or the deletion date and what was kept for law.
+  completion     Json?
+  refusedReason  String?           @db.VarChar(1000)
+  supportQueryId String?
+  createdById    String?
+
+  @@index([status, dueAt])
+  @@index([userId, kind])
+}
+
+/// How long one kind of data is kept. Rules ship disabled; turning one on deletes rows.
+model RetentionRule {
+  dataType    String   @id @db.VarChar(40)
+  keepDays    Int
+  enabled     Boolean  @default(false)
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+}
+
+/// Stops deletion of a person's or a workspace's data while it is active.
+model LegalHold {
+  id            String    @id @default(cuid())
+  userId        String?
+  workspaceId   String?
+  reason        String    @db.VarChar(1000)
+  createdById   String
+  createdAt     DateTime  @default(now())
+  releasedAt    DateTime?
+  releasedById  String?
+  releaseReason String?   @db.VarChar(500)
+
+  @@index([userId, releasedAt])
+  @@index([workspaceId, releasedAt])
 }
