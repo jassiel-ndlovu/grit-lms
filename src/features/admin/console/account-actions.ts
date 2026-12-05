@@ -15,14 +15,15 @@ import { requestPasswordReset } from "@/features/auth/password-reset";
 import { createStaffInvitesFor } from "@/features/auth/invites";
 import { createImportFor } from "@/features/imports/engine";
 import { createStudentAccountFor, setCode } from "@/features/users/accounts";
-import { accountDeletionsEnabled, anonymiseAccount, cancelDeletionFor, requestAccountDeletionFor, soleOwnerOf } from "@/features/users/deletion";
+import { cancelDeletionFor, requestAccountDeletionFor, soleOwnerOf } from "@/features/users/deletion";
 import { createWorkspaceFor } from "@/features/workspaces/onboarding";
 import { prisma } from "@/lib/db";
 import { enqueueEmail, sealForQueue, sendQueuedNow } from "@/lib/email/queue";
 import { ROLE_PRESETS } from "@/lib/roles";
 
-import { audit, confirm, destructiveClient, id, isoDate, priorResult, reason, requestId, targetUser, TX, writeClient, type Admin } from "./client";
+import { accountsClient, type Admin, audit, confirm, deleteClient, dryRun, id, isoDate, mergeClient, priorResult, reason, requestId, securityClient, staffClient, targetUser, TX } from "./client";
 import { AdminError, assertConfirm, legacyRoleFromTenancy, suspensionActive, userConfirmToken } from "./core";
+import { gatedAction } from "./gated";
 
 const email = z.string().trim().toLowerCase().email().max(254);
 const name = z.string().trim().min(2).max(120);
@@ -49,7 +50,7 @@ async function workspaceExists(workspaceId: string) {
 /* 3.2 Creating accounts and workspaces                                      */
 /* ------------------------------------------------------------------------- */
 
-export const adminCreateAccount = writeClient
+export const adminCreateAccount = accountsClient
   .schema(z.object({
     kind: z.enum(["student", "parent", "tutor", "staff", "owner", "admin"]),
     name,
@@ -118,7 +119,7 @@ export const adminCreateAccount = writeClient
     return done(r);
   });
 
-export const adminCreateWorkspace = writeClient
+export const adminCreateWorkspace = accountsClient
   .schema(z.object({
     kind: z.enum(["SOLO", "ORGANISATION"]),
     name: z.string().trim().min(2).max(80),
@@ -165,7 +166,7 @@ export const adminCreateWorkspace = writeClient
     return done<Out>({ ...result, signInCode, auditId });
   });
 
-export const adminInviteStaff = writeClient
+export const adminInviteStaff = accountsClient
   .schema(z.object({ workspaceId: id, email, role: z.enum(["ADMIN", "TUTOR"]), reason, requestId }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -182,7 +183,7 @@ export const adminInviteStaff = writeClient
     return done({ ...result, auditId });
   });
 
-export const adminBulkCreateAccounts = writeClient
+export const adminBulkCreateAccounts = accountsClient
   .schema(z.object({ workspaceId: id, kind: z.enum(["students", "staff"]), fileName: z.string().min(1).max(200), csv: z.string().min(1).max(2_000_000), reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -199,7 +200,7 @@ export const adminBulkCreateAccounts = writeClient
 /* 3.3 Suspend and delete                                                    */
 /* ------------------------------------------------------------------------- */
 
-export const adminSuspendUser = writeClient
+export const adminSuspendUser = accountsClient
   .schema(z.object({ userId: id, until: isoDate.nullable().optional(), reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -218,7 +219,7 @@ export const adminSuspendUser = writeClient
     }, TX));
   });
 
-export const adminUnsuspendUser = writeClient
+export const adminUnsuspendUser = accountsClient
   .schema(z.object({ userId: id, reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -231,7 +232,7 @@ export const adminUnsuspendUser = writeClient
     }, TX));
   });
 
-export const adminSuspendWorkspace = writeClient
+export const adminSuspendWorkspace = accountsClient
   .schema(z.object({ workspaceId: id, reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -245,7 +246,7 @@ export const adminSuspendWorkspace = writeClient
     }, TX));
   });
 
-export const adminResumeWorkspace = writeClient
+export const adminResumeWorkspace = accountsClient
   .schema(z.object({ workspaceId: id, reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -259,7 +260,7 @@ export const adminResumeWorkspace = writeClient
     }, TX));
   });
 
-export const adminScheduleDeletion = destructiveClient
+export const adminScheduleDeletion = accountsClient
   .schema(z.object({ userId: id, reason, confirm }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -273,7 +274,7 @@ export const adminScheduleDeletion = destructiveClient
     return done({ dueAt: r.deleteOn, alreadyScheduled: r.alreadyRequested, auditId });
   });
 
-export const adminCancelDeletion = writeClient
+export const adminCancelDeletion = accountsClient
   .schema(z.object({ userId: id, reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -283,29 +284,17 @@ export const adminCancelDeletion = writeClient
     return done({ changed: r.cancelled, auditId });
   });
 
-export const adminDeleteNow = destructiveClient
-  .schema(z.object({ userId: id, reason, confirm }))
-  .action(async ({ parsedInput: p, ctx }) => {
-    const admin = (ctx as { admin: Admin }).admin;
-    if (!accountDeletionsEnabled()) throw new AdminError("DISABLED", "Account deletions are switched off on this deployment (ACCOUNT_DELETIONS)");
-    const u = await targetUser(prisma, admin, p.userId, "delete");
-    assertConfirm(p.confirm, userConfirmToken(u));
-    if (u.deletedAt) throw new AdminError("CONFLICT", "This account was already deleted");
-    const sole = await soleOwnerOf(u.id);
-    if (sole.length) throw new AdminError("CONFLICT", `Move ownership of ${sole.join(", ")} first`);
-    // The audit row goes first, so the record survives even if anonymising fails part-way.
-    const auditId = await prisma.$transaction((tx) => audit(tx, admin, { action: "admin.user.delete_now", targetType: "User", targetId: u.id, reason: p.reason }));
-    const now = new Date();
-    await anonymiseAccount(u.id, now);
-    return done({ deletedAt: now.toISOString(), auditId });
-  });
+/** Needs a second admin (contracts/admin.md 8.1): returns `{ pending, approvalId }` until one approves. */
+export const adminDeleteNow = deleteClient
+  .schema(z.object({ userId: id, reason, confirm, dryRun }))
+  .action(async ({ parsedInput: p, ctx }) => done(await gatedAction("adminDeleteNow", (ctx as { admin: Admin }).admin, p)));
 
 /* ------------------------------------------------------------------------- */
 /* 3.4 Roles and links                                                       */
 /* ------------------------------------------------------------------------- */
 
-export const adminSetPlatformRole = destructiveClient
-  .schema(z.object({ userId: id, platformRole: z.enum(["USER", "NEXA_ADMIN"]), reason, confirm }))
+export const adminSetPlatformRole = staffClient
+  .schema(z.object({ userId: id, platformRole: z.enum(["USER", "NEXA_ADMIN"]), staffRole: z.enum(["SUPPORT", "FINANCE", "ENGINEERING", "SUPER_ADMIN"]).optional(), reason, confirm }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
     return done(await prisma.$transaction(async (tx) => {
@@ -317,6 +306,8 @@ export const adminSetPlatformRole = destructiveClient
       if (p.platformRole === "USER") {
         const others = await tx.user.count({ where: { platformRole: "NEXA_ADMIN", deletedAt: null, id: { not: u.id } } });
         if (others === 0) throw new AdminError("CONFLICT", "That's the last Nexa admin");
+        const supers = await tx.user.count({ where: { platformRole: "NEXA_ADMIN", deletedAt: null, id: { not: u.id }, OR: [{ nexaStaffRole: null }, { nexaStaffRole: "SUPER_ADMIN" }] } });
+        if (supers === 0) throw new AdminError("CONFLICT", "That's the last super admin");
         const [memberships, learners, guardianOf] = await Promise.all([
           tx.membership.count({ where: { userId: u.id, status: "ACTIVE" } }),
           tx.learner.count({ where: { userId: u.id } }),
@@ -324,14 +315,16 @@ export const adminSetPlatformRole = destructiveClient
         ]);
         legacy = legacyRoleFromTenancy({ memberships, learners, guardianOf });
       }
-      await tx.user.update({ where: { id: u.id }, data: { platformRole: p.platformRole, role: legacy } });
+      // A new Nexa admin starts as SUPPORT unless a staff role is given (contracts/admin.md 8.1).
+      const staffRole = p.platformRole === "NEXA_ADMIN" ? (p.staffRole ?? "SUPPORT") : null;
+      await tx.user.update({ where: { id: u.id }, data: { platformRole: p.platformRole, role: legacy, nexaStaffRole: staffRole } });
       await tx.session.deleteMany({ where: { userId: u.id } });
-      const auditId = await audit(tx, admin, { action: "admin.user.platform_role", targetType: "User", targetId: u.id, reason: p.reason, before: { platformRole: u.platformRole, role: u.role }, after: { platformRole: p.platformRole, role: legacy } });
+      const auditId = await audit(tx, admin, { action: "admin.user.platform_role", targetType: "User", targetId: u.id, reason: p.reason, before: { platformRole: u.platformRole, role: u.role }, after: { platformRole: p.platformRole, role: legacy, staffRole } });
       return { changed: true, auditId };
     }, TX));
   });
 
-export const adminSetLegacyRole = writeClient
+export const adminSetLegacyRole = accountsClient
   .schema(z.object({ userId: id, role: z.enum(["STUDENT", "TUTOR", "ADMIN", "PARENT"]), reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -346,7 +339,7 @@ export const adminSetLegacyRole = writeClient
     }, TX));
   });
 
-export const adminSetMembership = writeClient
+export const adminSetMembership = accountsClient
   .schema(z.object({
     membershipId: id, role: role.optional(), presetRole: z.string().max(40).nullable().optional(), customRoleId: id.nullable().optional(),
     branchIds: z.array(id).max(100).optional(), status: z.enum(["ACTIVE", "SUSPENDED"]).optional(), reason,
@@ -378,7 +371,7 @@ export const adminSetMembership = writeClient
     }, TX));
   });
 
-export const adminSetTeamMembership = writeClient
+export const adminSetTeamMembership = accountsClient
   .schema(z.object({ membershipId: id, teamId: id, member: z.boolean(), isLead: z.boolean().optional(), reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -404,32 +397,12 @@ export const adminSetTeamMembership = writeClient
     }, TX));
   });
 
-export const adminTransferOwnership = destructiveClient
-  .schema(z.object({ workspaceId: id, toUserId: id, demoteFormerTo: z.enum(["ADMIN", "TUTOR"]).optional(), reason, confirm }))
-  .action(async ({ parsedInput: p, ctx }) => {
-    const admin = (ctx as { admin: Admin }).admin;
-    return done(await prisma.$transaction(async (tx) => {
-      const w = await tx.workspace.findUnique({ where: { id: p.workspaceId }, select: { slug: true } });
-      if (!w) throw new AdminError("NOT_FOUND", "No such workspace");
-      assertConfirm(p.confirm, w.slug);
-      const to = await tx.user.findUnique({ where: { id: p.toUserId }, select: { id: true, email: true, deletedAt: true, emailIsPlaceholder: true } });
-      if (!to || to.deletedAt) throw new AdminError("NOT_FOUND", "No such account");
-      if (to.emailIsPlaceholder) throw new AdminError("CONFLICT", "An owner needs a real email address");
-      const former = await tx.membership.findMany({ where: { workspaceId: p.workspaceId, role: "OWNER", userId: { not: to.id } }, select: { id: true, userId: true } });
-      await tx.membership.upsert({
-        where: { workspaceId_userId: { workspaceId: p.workspaceId, userId: to.id } },
-        create: { workspaceId: p.workspaceId, userId: to.id, role: "OWNER", invitedById: admin.userId },
-        update: { role: "OWNER", status: "ACTIVE", presetRole: null, customRoleId: null, branchIds: [] },
-      });
-      if (former.length) await tx.membership.updateMany({ where: { id: { in: former.map((f) => f.id) } }, data: { role: p.demoteFormerTo ?? "ADMIN" } });
-      await tx.user.updateMany({ where: { id: to.id, role: { in: ["STUDENT", "PARENT"] } }, data: { role: "TUTOR", roleUnconfirmed: false } });
-      await tx.subscription.updateMany({ where: { workspaceId: p.workspaceId }, data: { billingEmail: to.email } });
-      const auditId = await audit(tx, admin, { workspaceId: p.workspaceId, action: "admin.workspace.transfer_ownership", targetType: "Workspace", targetId: p.workspaceId, reason: p.reason, before: { owners: former.map((f) => f.userId) }, after: { owner: to.id, formerBecame: p.demoteFormerTo ?? "ADMIN" } });
-      return { ownerUserId: to.id, former: former.map((f) => f.userId), auditId };
-    }, TX));
-  });
+/** Needs a second admin (contracts/admin.md 8.1): returns `{ pending, approvalId }` until one approves. */
+export const adminTransferOwnership = mergeClient
+  .schema(z.object({ workspaceId: id, toUserId: id, demoteFormerTo: z.enum(["ADMIN", "TUTOR"]).optional(), reason, confirm, dryRun }))
+  .action(async ({ parsedInput: p, ctx }) => done(await gatedAction("adminTransferOwnership", (ctx as { admin: Admin }).admin, p)));
 
-export const adminLinkGuardian = writeClient
+export const adminLinkGuardian = accountsClient
   .schema(z.object({ guardianUserId: id, studentUserId: id, relationship: z.enum(["PARENT", "GUARDIAN", "OTHER"]), reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -453,7 +426,7 @@ export const adminLinkGuardian = writeClient
     }, TX));
   });
 
-export const adminUnlinkGuardian = writeClient
+export const adminUnlinkGuardian = accountsClient
   .schema(z.object({ guardianshipId: id, reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -471,7 +444,7 @@ export const adminUnlinkGuardian = writeClient
  * A new learner row in the target workspace; the old one is archived and its
  * enrolments dropped. Fees, bookings and reports stay with the old row.
  */
-export const adminMoveLearner = destructiveClient
+export const adminMoveLearner = mergeClient
   .schema(z.object({ learnerId: id, toWorkspaceId: id, reason, confirm }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -500,7 +473,7 @@ export const adminMoveLearner = destructiveClient
 /* 3.5 Security                                                              */
 /* ------------------------------------------------------------------------- */
 
-export const adminForcePasswordReset = writeClient
+export const adminForcePasswordReset = accountsClient
   .schema(z.object({ userId: id, sendEmail: z.boolean(), reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -524,7 +497,7 @@ export const adminForcePasswordReset = writeClient
     return done({ sessionsRevoked: r.sessionsRevoked, emailed: r.emailed, signInCode: r.signInCode, auditId: r.auditId });
   });
 
-export const adminRevokeSessions = writeClient
+export const adminRevokeSessions = accountsClient
   .schema(z.object({ userId: id, sessionId: id.optional(), reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -536,7 +509,7 @@ export const adminRevokeSessions = writeClient
     }, TX));
   });
 
-export const adminResetTwoFactor = destructiveClient
+export const adminResetTwoFactor = securityClient
   .schema(z.object({ userId: id, reason, confirm }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -552,7 +525,7 @@ export const adminResetTwoFactor = destructiveClient
     }, TX));
   });
 
-export const adminSetEmailVerified = writeClient
+export const adminSetEmailVerified = accountsClient
   .schema(z.object({ userId: id, verified: z.boolean(), reason }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
@@ -566,7 +539,7 @@ export const adminSetEmailVerified = writeClient
   });
 
 /** Changes the sign-in email. The old address gets the usual "email changed" message with its 7-day undo link. */
-export const adminChangeEmail = destructiveClient
+export const adminChangeEmail = securityClient
   .schema(z.object({ userId: id, newEmail: email, markVerified: z.boolean(), notifyOld: z.boolean(), reason, confirm }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;

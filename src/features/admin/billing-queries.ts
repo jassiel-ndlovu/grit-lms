@@ -1,6 +1,6 @@
 /**
  * Nexa admin billing queries (docs/revamp/contracts/billing.md, section 4).
- * Permission `admin.console`. Server only.
+ * Permission `admin.console` and the admin sign-in rules (contracts/admin.md 8.2). Server only.
  */
 
 import "server-only";
@@ -11,7 +11,9 @@ import { getCourseTiersFor, getPlatformInvoiceFor, listPlatformInvoicesFor } fro
 import { lifetimeVolume } from "@/features/payments/reconcile";
 import { listRecoveriesFor } from "@/features/payments/recovery";
 import { prisma } from "@/lib/db";
-import { requireViewer, type BillingState } from "@/lib/viewer";
+import type { BillingState } from "@/lib/viewer";
+
+import { requireAdmin } from "./console/client";
 
 export type AdminWorkspaceBillingRow = {
   workspaceId: string;
@@ -31,7 +33,7 @@ export type AdminWorkspaceBillingRow = {
 
 /** Workspaces with their billing, by name. `q` matches the name or slug; `cursor` is the last workspaceId of the previous page. */
 export async function adminListWorkspaceBilling(input: { state?: BillingState; q?: string; cursor?: string; limit?: number } = {}) {
-  await requireViewer({ permission: "admin.console" });
+  await requireAdmin();
   return adminListWorkspaceBillingFor(input);
 }
 
@@ -87,7 +89,7 @@ export async function adminListWorkspaceBillingFor(input: { state?: BillingState
 
 /** Money collected through Paystack against the sole-proprietor limit (R1,000,000). */
 export async function adminGetPaymentVolume() {
-  await requireViewer({ permission: "admin.console" });
+  await requireAdmin();
   const v = await lifetimeVolume();
   return { lifetimeCents: v.lifetimeCents, capCents: v.capCents, percent: Math.round(v.usedBps) / 100 };
 }
@@ -98,7 +100,7 @@ export async function adminGetPaymentVolume() {
  * RETENTION_DELETES. Ids and counts only.
  */
 export async function adminRetentionPreview() {
-  await requireViewer({ permission: "admin.console" });
+  await requireAdmin();
   return retentionPreviewFor(new Date());
 }
 
@@ -123,7 +125,7 @@ export async function retentionPreviewFor(now: Date) {
  * (getCourseTiers shape, with `override`) and the first page of invoices.
  */
 export async function adminGetWorkspaceBilling(input: { workspaceId: string }) {
-  await requireViewer({ permission: "admin.console" });
+  await requireAdmin();
   const ws = await prisma.workspace.findUnique({ where: { id: input.workspaceId }, select: { name: true, slug: true } });
   if (!ws) throw new BillingError("NOT_FOUND", "Workspace not found");
   const list = await adminListWorkspaceBillingFor({ q: ws.slug, limit: 200 });
@@ -138,7 +140,7 @@ export async function adminGetWorkspaceBilling(input: { workspaceId: string }) {
  * per payment its `paymentId` (null for off-site) and `refundableCents`.
  */
 export async function adminGetPlatformInvoice(input: { id: string }) {
-  await requireViewer({ permission: "admin.console" });
+  await requireAdmin();
   const row = await prisma.platformInvoice.findUnique({ where: { id: input.id }, select: { workspaceId: true } });
   if (!row) throw new BillingError("NOT_FOUND", "Invoice not found");
   const inv = await getPlatformInvoiceFor(row.workspaceId, input);
@@ -162,7 +164,7 @@ export async function adminGetPlatformInvoice(input: { id: string }) {
 
 /** Nexa discount codes, newest first; `redemptions` is how many workspaces used each. */
 export async function adminListDiscountCodes(input: { active?: boolean; cursor?: string; limit?: number } = {}) {
-  await requireViewer({ permission: "admin.console" });
+  await requireAdmin();
   const limit = Math.min(Math.max(input.limit ?? 50, 1), 200);
   const rows = await prisma.discountCode.findMany({
     where: { issuerWorkspaceId: null, ...(input.active === undefined ? {} : { active: input.active }) },
@@ -183,7 +185,7 @@ export async function adminListDiscountCodes(input: { active?: boolean; cursor?:
 
 /** Refund recoveries across Nexa, newest first, with what is left on each. `status` filters. */
 export async function adminListPayoutRecoveries(input: { status?: "AWAITING_REFUND" | "ACTIVE" | "RECOVERED" | "CANCELLED" | "WAIVED"; workspaceId?: string } = {}) {
-  await requireViewer({ permission: "admin.console" });
+  await requireAdmin();
   const accounts = await prisma.payoutAccount.findMany({
     where: { ...(input.workspaceId ? { workspaceId: input.workspaceId } : {}), recoveries: { some: input.status ? { status: input.status } : {} } },
     select: { id: true, workspaceId: true, businessName: true },

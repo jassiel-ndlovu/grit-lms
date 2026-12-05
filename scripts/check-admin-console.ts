@@ -8,10 +8,12 @@
  */
 
 import {
-  accountStatus, adminLevelAllowed, assertConfirm, csvCell, customInvoiceTotals, decodeCursor, deletionDueAt, discountAllowedFor, discountEditProblem,
+  accountStatus, adminAllowed, adminSessionProblem, approvalDecisionProblem, approvalStatusNow, assertConfirm, ipAllowed, previewsMatch, refundNeedsApproval, csvCell, customInvoiceTotals, decodeCursor, deletionDueAt, discountAllowedFor, discountEditProblem,
   encodeCursor, feeInvoiceTotals, inputKeys, mrrSeries, pageLimit, pageOf, reconcileProblems, refundAmount,
   refundableCents, signCookieValue, suspensionActive, targetProblem, tierAddProblem, tierPriceConfirmToken, toCsv, unsignCookieValue, userConfirmToken,
+  type AdminPermission,
 } from "../src/features/admin/console/core";
+import { permissionsFor, type NexaStaffRole } from "../src/lib/viewer-core";
 import { nextInvoiceNumber } from "../src/features/payments/settlement-rules";
 
 let failures = 0;
@@ -29,17 +31,49 @@ function throws(name: string, fn: () => unknown, code: string) {
   }
 }
 
-/* Permission levels */
+/* Permissions and staff roles (contracts/admin.md 8.1) */
 const admin = (perms: string[], extra: { platformRole?: string; impersonatedBy?: unknown } = {}) =>
   ({ user: { platformRole: extra.platformRole ?? "NEXA_ADMIN" }, permissions: perms as never, impersonatedBy: extra.impersonatedBy ?? null });
-check("console admin may read", adminLevelAllowed(admin(["admin.console"]), "read"), true);
-check("console admin may write", adminLevelAllowed(admin(["admin.console"]), "write"), true);
-check("destructive needs admin.override", adminLevelAllowed(admin(["admin.console"]), "destructive"), false);
-check("override admin may destroy", adminLevelAllowed(admin(["admin.console", "admin.override"]), "destructive"), true);
-check("impersonate needs admin.impersonate", adminLevelAllowed(admin(["admin.console", "admin.override"]), "impersonate"), false);
-check("not NEXA_ADMIN: refused", adminLevelAllowed(admin(["admin.console"], { platformRole: "USER" }), "read"), false);
-check("while impersonating: refused", adminLevelAllowed(admin(["admin.console"], { impersonatedBy: { userId: "a" } }), "read"), false);
-check("override alone is not console", adminLevelAllowed(admin(["admin.override"]), "destructive"), false);
+const role = (r: NexaStaffRole | null) => admin(permissionsFor({ persona: "admin", membershipRole: null, workspaceKind: null, learnerPaymentVisible: false, hasActiveGuardian: false, nexaStaffRole: r }));
+check("console admin may read", adminAllowed(admin(["admin.console"]), "admin.console"), true);
+check("money needs admin.money", adminAllowed(admin(["admin.console"]), "admin.money"), false);
+check("not NEXA_ADMIN: refused", adminAllowed(admin(["admin.console"], { platformRole: "USER" }), "admin.console"), false);
+check("while impersonating: refused", adminAllowed(admin(["admin.console", "admin.money"], { impersonatedBy: { userId: "a" } }), "admin.money"), false);
+check("a permission without console is refused", adminAllowed(admin(["admin.money"]), "admin.money"), false);
+const may = (r: NexaStaffRole | null, p: AdminPermission) => adminAllowed(role(r), p);
+check("support: accounts yes, money no", [may("SUPPORT", "admin.accounts"), may("SUPPORT", "admin.money"), may("SUPPORT", "admin.delete")], [true, false, false]);
+check("finance: money, refunds, pricing; no accounts", [may("FINANCE", "admin.money"), may("FINANCE", "admin.refund"), may("FINANCE", "admin.pricing"), may("FINANCE", "admin.accounts")], [true, true, true, false]);
+check("engineering: ops and impersonate; no money", [may("ENGINEERING", "admin.ops"), may("ENGINEERING", "admin.impersonate"), may("ENGINEERING", "admin.money")], [true, true, false]);
+check("every role may approve", (["SUPPORT", "FINANCE", "ENGINEERING", "SUPER_ADMIN"] as const).map((r) => may(r, "admin.approve")), [true, true, true, true]);
+check("only super: override, delete, merge, staff", (["SUPPORT", "FINANCE", "ENGINEERING", "SUPER_ADMIN"] as const).map((r) => [may(r, "admin.override"), may(r, "admin.delete"), may(r, "admin.merge"), may(r, "admin.staff")].every(Boolean)), [false, false, false, true]);
+check("no staff role means super admin", may(null, "admin.staff"), true);
+check("every role keeps the admin persona's workspace tools", (role("SUPPORT").permissions as readonly string[]).includes("members.invite"), true);
+
+/* Admin sign-in rules (contracts/admin.md 8.2) */
+check("empty allow-list allows all", ipAllowed("203.0.113.9", ""), true);
+check("inside an IPv4 range", ipAllowed("203.0.113.9", "198.51.100.0/24, 203.0.113.0/24"), true);
+check("outside the ranges", ipAllowed("203.0.114.1", "203.0.113.0/24"), false);
+check("a bare address is /32", [ipAllowed("10.0.0.1", "10.0.0.1"), ipAllowed("10.0.0.2", "10.0.0.1")], [true, false]);
+check("IPv4-mapped IPv6", ipAllowed("::ffff:10.1.2.3", "10.1.0.0/16"), true);
+check("IPv6 range", [ipAllowed("2001:db8::1", "2001:db8::/32"), ipAllowed("2001:db9::1", "2001:db8::/32")], [true, false]);
+check("unknown address refused when a list is set", [ipAllowed(null, "10.0.0.0/8"), ipAllowed("not-an-ip", "10.0.0.0/8")], [false, false]);
+check("/0 allows every IPv4", ipAllowed("8.8.8.8", "0.0.0.0/0"), true);
+const t0 = new Date("2026-12-05T08:00:00Z");
+const at = (min: number) => new Date(t0.getTime() + min * 60_000);
+check("fresh session ok", adminSessionProblem({ createdAt: t0, adminSeenAt: null }, {}, at(10)), null);
+check("idle 31 minutes after sign-in", adminSessionProblem({ createdAt: t0, adminSeenAt: null }, {}, at(31)), "IDLE");
+check("idle runs from the last console call", adminSessionProblem({ createdAt: t0, adminSeenAt: at(100) }, {}, at(125)), null);
+check("older than 12 hours", adminSessionProblem({ createdAt: t0, adminSeenAt: at(12 * 60) }, {}, at(12 * 60 + 1)), "TOO_OLD");
+check("custom limits", adminSessionProblem({ createdAt: t0, adminSeenAt: null }, { idleMinutes: 5 }, at(6)), "IDLE");
+
+/* Two-person approval (contracts/admin.md 8.1) */
+const req = { status: "PENDING" as const, expiresAt: at(60), requestedById: "a" };
+check("another admin may decide", approvalDecisionProblem(req, "b", at(1)), null);
+check("not your own request", approvalDecisionProblem(req, "a", at(1)) !== null, true);
+check("expired can't be decided", [approvalDecisionProblem(req, "b", at(61)) !== null, approvalStatusNow(req, at(61))], [true, "EXPIRED"]);
+check("decided can't be decided again", approvalDecisionProblem({ ...req, status: "EXECUTED" }, "b", at(1)) !== null, true);
+check("refund threshold is strict", [refundNeedsApproval(500_000, 500_000), refundNeedsApproval(500_001, 500_000)], [false, true]);
+check("previews compare by changes", [previewsMatch({ changes: [{ label: "x", before: 1, after: 2 }] }, { changes: [{ label: "x", before: 1, after: 2 }] }), previewsMatch({ changes: [{ label: "x", before: 1, after: 2 }] }, { changes: [{ label: "x", before: 1, after: 3 }] })], [true, false]);
 
 /* Self-protection */
 const tp = (o: Partial<Parameters<typeof targetProblem>[0]>) => targetProblem({ actorUserId: "a", targetUserId: "b", targetIsNexaAdmin: false, actorHasOverride: false, action: "suspend", ...o });

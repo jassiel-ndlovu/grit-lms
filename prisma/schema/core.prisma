@@ -30,6 +30,8 @@ model User {
   // workspace comes from Membership, Learner and Guardianship, not `role`,
   // which stays until the app stops reading it.
   platformRole  PlatformRole @default(USER)
+  /// The Nexa admin's staff role (contracts/admin.md 8.1). Only counts with NEXA_ADMIN; null there means SUPER_ADMIN.
+  nexaStaffRole NexaStaffRole?
 
   // Better Auth (design 02; stage 1, not yet used for sign-in). Its
   // emailVerified boolean is mapped to emailConfirmed so the DateTime above
@@ -97,6 +99,61 @@ model User {
 enum PlatformRole {
   USER
   NEXA_ADMIN
+}
+
+/// Nexa staff roles under NEXA_ADMIN (contracts/admin.md 8.1).
+enum NexaStaffRole {
+  SUPPORT
+  FINANCE
+  ENGINEERING
+  SUPER_ADMIN
+}
+
+enum AdminApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+  EXPIRED
+  EXECUTED
+  FAILED
+}
+
+/// Two-person approval (contracts/admin.md 8.1): one admin asks, another decides; approving runs the stored action.
+model AdminApproval {
+  id            String              @id @default(cuid())
+  /// The action's name, e.g. "adminDeleteNow".
+  action        String              @db.VarChar(64)
+  /// The validated input, confirm included. Never secrets.
+  input         Json
+  /// The Preview at request time; the approver sees it, and the run is refused if it changed.
+  preview       Json
+  targetType    String              @db.VarChar(40)
+  targetId      String?
+  workspaceId   String?
+  requestedById String
+  reason        String              @db.VarChar(500)
+  status        AdminApprovalStatus @default(PENDING)
+  decidedById   String?
+  decidedAt     DateTime?
+  decisionNote  String?             @db.VarChar(500)
+  expiresAt     DateTime
+  executedAt    DateTime?
+  result        Json?
+  error         String?             @db.VarChar(500)
+  createdAt     DateTime            @default(now())
+
+  @@index([status, expiresAt])
+  @@index([requestedById, createdAt])
+}
+
+/// Admin console settings, one row (id "singleton").
+model AdminSettings {
+  id                  String   @id @default("singleton")
+  /// Refunds above this need a second admin (contracts/admin.md 8.1). R5,000.
+  refundApprovalCents Int      @default(500000)
+  updatedById         String?
+  updatedAt           DateTime @updatedAt
 }
 
 // One-time email verification links. Only a SHA-256 hash of the token is
@@ -295,6 +352,8 @@ model Session {
   userId         String
   /// Set by the admin plugin while a Nexa admin impersonates (later).
   impersonatedBy String?
+  /// Last admin console call on this session, at most once a minute (contracts/admin.md 8.2, idle timeout).
+  adminSeenAt    DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

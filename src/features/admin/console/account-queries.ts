@@ -142,7 +142,7 @@ export async function searchUsersFor(s: UserSearch, opts: { max?: number } = {})
 }
 
 export async function adminSearchUsers(input: UserSearch = {}) {
-  await requireAdmin("read");
+  await requireAdmin();
   return searchUsersFor(input);
 }
 
@@ -274,7 +274,7 @@ export async function getAccountFor(userId: string, now: Date = new Date()) {
 }
 
 export async function adminGetAccount(input: { userId: string }) {
-  await requireAdmin("read");
+  await requireAdmin();
   return getAccountFor(input.userId);
 }
 
@@ -329,12 +329,12 @@ export async function searchWorkspacesFor(s: WorkspaceSearch, opts: { max?: numb
 }
 
 export async function adminSearchWorkspaces(input: WorkspaceSearch = {}) {
-  await requireAdmin("read");
+  await requireAdmin();
   return searchWorkspacesFor(input);
 }
 
 export async function adminGetWorkspace(input: { workspaceId: string }) {
-  await requireAdmin("read");
+  await requireAdmin();
   const { adminGetWorkspaceBilling } = await import("@/features/admin/billing-queries");
   const { payoutAccountsFor } = await import("./money-queries");
   const workspaceId = input.workspaceId;
@@ -397,7 +397,7 @@ export async function adminGetWorkspace(input: { workspaceId: string }) {
 /* ------------------------------------------------------------------------- */
 
 export async function adminPlatformKpis(now: Date = new Date()) {
-  await requireAdmin("read");
+  await requireAdmin();
   const d7 = new Date(now.getTime() - 7 * DAY_MS), d30 = new Date(now.getTime() - 30 * DAY_MS), d1 = new Date(now.getTime() - DAY_MS);
   const live: Prisma.UserWhereInput = { deletedAt: null };
   const [
@@ -482,13 +482,13 @@ export async function queryAuditFor(s: AuditSearch, opts: { max?: number } = {})
 }
 
 export async function adminQueryAudit(input: AuditSearch = {}) {
-  await requireAdmin("read");
+  await requireAdmin();
   return queryAuditFor(input);
 }
 
 /** Distinct audit action names, for the filter (Draft 1.1). */
 export async function adminAuditActions(): Promise<string[]> {
-  await requireAdmin("read");
+  await requireAdmin();
   const rows = await prisma.auditLog.findMany({ distinct: ["action"], select: { action: true }, orderBy: { action: "asc" } });
   return rows.map((r) => r.action);
 }
@@ -555,7 +555,7 @@ export async function planMergeFor(keepUserId: string, mergeUserId: string) {
 }
 
 export async function adminPlanMerge(input: { keepUserId: string; mergeUserId: string }) {
-  const admin = await requireAdmin("read");
+  const admin = await requireAdmin();
   if (admin.userId === input.mergeUserId) throw new AdminError("FORBIDDEN", "You can't merge your own account away");
   return planMergeFor(input.keepUserId, input.mergeUserId);
 }
