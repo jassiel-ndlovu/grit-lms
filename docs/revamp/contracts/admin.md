@@ -1020,7 +1020,7 @@ type FlagListRow = {
 type AiUsageRow = { key: string; label: string; runs: number; inputTokens: number; outputTokens: number; costMicroUsd: number; costCents: number; credits: number };
 ```
 
-`adminGetWorkspace().usageCaps[]` gains `until` and `applies`. `usedThisPeriod` is rand cents for `AI_SPEND_CENTS`. `adminPlatformKpis()` gains `aiCostTodayMicroUsd` and `aiCapsReached`.
+`adminGetWorkspace().usageCaps[]` gains `until` and `applies`. `adminGetPlatformInvoiceDetail({ id })` (query, `admin.console`, in `money-queries.ts`) returns one invoice, drafts included. It has the list row plus `periodClosed`, `discountCodeId` and `lines`. Its offsite payments, credit notes and card payments each carry their ids; credit notes are the ones applied to it plus the workspace's open ones, marked `appliedHere`. Platform invoice list rows gain `consoleMade`. `usedThisPeriod` is rand cents for `AI_SPEND_CENTS`. `adminPlatformKpis()` gains `aiCostTodayMicroUsd` and `aiCapsReached`.
 
 **Caps.**
 - A Nexa admin's cap that hasn't lapsed is the only one that applies. It is enforced even while `BILLING` is off. The workspace's own caps (trial, owner) still apply only while billing is on.
