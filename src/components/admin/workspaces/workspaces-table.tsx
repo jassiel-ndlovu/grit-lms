@@ -26,8 +26,10 @@ export function WorkspacesTable(props: {
   olderHref: string | null;
   newestHref: string | null;
   exportHref: string;
+  /** admin.accounts: shows the bulk actions. */
+  canAct?: boolean;
 }) {
-  const { who, ...table } = props;
+  const { who, canAct = true, ...table } = props;
   const [open, setOpen] = React.useState<{ pause: boolean; ids: string[] } | null>(null);
   const byId = React.useMemo(() => new Map(who.map((w) => [w.id, w])), [who]);
 
@@ -37,7 +39,7 @@ export function WorkspacesTable(props: {
         label="Workspaces"
         {...table}
         empty={<p className="text-muted-foreground border-border rounded-md border border-dashed p-6 text-center text-sm">No workspaces match these filters.</p>}
-        bulk={(ids) => (
+        bulk={!canAct ? undefined : (ids) => (
           <>
             <Button type="button" size="sm" variant="destructive" onClick={() => setOpen({ pause: true, ids })}>
               Pause

@@ -55,14 +55,14 @@ export interface FeeInvoiceFacts {
   dueAt: string;
 }
 
-export function FeeInvoiceActions({ inv, canOverride }: { inv: FeeInvoiceFacts; canOverride: boolean }) {
+export function FeeInvoiceActions({ inv }: { inv: FeeInvoiceFacts }) {
   const open = inv.status === "OPEN" || inv.status === "DRAFT";
   if (!open) return null;
   return (
     <div className="flex flex-wrap items-center gap-2">
       <FeeDueDate inv={inv} />
-      {canOverride ? <MarkFeePaid inv={inv} /> : null}
-      {canOverride ? <VoidFee inv={inv} /> : null}
+      <MarkFeePaid inv={inv} />
+      <VoidFee inv={inv} />
     </div>
   );
 }

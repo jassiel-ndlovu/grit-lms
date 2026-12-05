@@ -174,6 +174,13 @@ const BY_PERSONA: Record<Persona, NavSection[]> = {
         { label: "Audit log", href: "/dashboard/admin/audit", icon: "assignment", keywords: ["history", "who", "changes", "log"], requires: "admin.console" },
       ],
     },
+    {
+      label: "Admin team",
+      items: [
+        { label: "Approvals", href: "/dashboard/admin/approvals", icon: "inbox", keywords: ["second admin", "four eyes", "requests", "approve", "reject"], requires: "admin.console" },
+        { label: "Staff", href: "/dashboard/admin/staff", icon: "users", keywords: ["roles", "support", "finance", "engineering", "super admin", "sign-in rules", "refund threshold"], requires: "admin.console" },
+      ],
+    },
   ],
   // Guardians get their children's pages in Phase 1 (viewer.children).
   // Calendar: each child's sessions, one at a time (#149).

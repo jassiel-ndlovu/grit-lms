@@ -3,9 +3,9 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
-## 2026-12-05 Nexa admin console, batch 1, `revamp/b-admin-console`
+## 2026-12-05 Nexa admin console, batches 1 and 2, `revamp/b-admin-console`
 
-Built against A's `contracts/admin.md` Draft 2. The branch merges A's `revamp/a-admin-console` (money and ops actions, the CSV route, migration 48), so **it merges only after A's backend PR**. No migration of B's own, no env vars, no new packages. All in B's paths.
+Built against A's `contracts/admin.md` Draft 2 and A's batch 2 (8.1, 8.2a). The branch merges A's `revamp/a-admin-console` (money and ops actions, the CSV route, migration 48) and `revamp/a-admin-security` (#298: staff roles, approvals, admin sign-in rules), so **it merges only after both of A's PRs**. No migration of B's own, no env vars, no new packages. All in B's paths.
 
 Done:
 - **Shell.**
@@ -35,15 +35,22 @@ Done:
 - **Money actions:** on a fee invoice, change the due date, mark paid outside Nexa and void; hold and release a payout account; a new plan price (typed `KEY cents` confirm); retry a failed payment event.
 - **Operations** (`/dashboard/admin/ops/**`, admin.md 5): platform health (job health, email counts, service catalogue drift), the email queue with resend and stop (one email or all queued mail to an address), job runs with output, webhook deliveries with retry, and rate limits with clear. Every ops KPI on the home page now links to its list.
 - **Audit log:** filters by action family, actor, viewing-as admin, workspace, target and dates, with JSON per row and CSV.
+- **Staff roles and approvals** (A's batch 2):
+  - every console page and action is gated by the admin's own permissions (`perms` from `requireAdminPage`; `admin-perms.ts`), so Support, Finance and Engineering see only what they can use; no role means Super admin. The billing pages' `canOverride` is now `admin.money`, and refunds need `admin.refund`;
+  - delete now, ownership moves and refunds above the threshold may come back "sent for a second admin's approval"; dialogs say so and stay on the page;
+  - `/dashboard/admin/approvals`: waiting requests first, with the stored preview; approve (typing the requester's confirmation) or reject with a note; withdraw your own;
+  - `/dashboard/admin/staff`: admins and their roles, change a role (typed email, Super admin only), the refund approval threshold, and the admin sign-in rules (read only);
+  - console pages run A's admin sign-in rules first: a session too old or idle goes to sign in again, and a network outside the allow-list sees `/dashboard/admin/network`. Two-step sign-in stays a reminder, as the owner chose;
+  - the home "Needs attention" list counts requests waiting for you; the sidebar has an Admin team section.
 - `scripts/check-admin-ui.ts` covers URL filters, CSV escaping, the dialog rules, A's result codes, routes, palette links and the home list. `check-shell-nav.ts` is updated.
 
 Not done (next batches):
 - **More money actions:** platform invoice create, edit, issue, reissue and send; credit note and offsite payment voids; discount code edit and reactivate; usage caps (A's batch 4 caps panel). The existing billing admin pages keep their own actions meanwhile.
-- **Extra scope the owner added on 5 Dec:** staff roles and two-person approvals, admin sign-in rules, workspace caps panel, feature flags, closed billing periods, VAT and numbering, announcements (shell banner), abuse and rate limits, AI usage, data requests, retention and legal holds, support inbox timers. Each needs A's actions first.
+- **Extra scope the owner added on 5 Dec:** workspace caps panel, feature flags, closed billing periods, VAT and numbering, announcements (shell banner), abuse and rate limits, AI usage, data requests, retention and legal holds, support inbox timers. Each needs A's actions first.
 - Checked on the branch Preview (signed in as a Nexa admin): every console list, the account and workspace pages with all tabs, fee invoice and payment pages, revenue charts, and a fee invoice dialog opened without submitting. Not tried there: submitting any action or CSV export, since each writes an audit row to the Preview database.
 
 Blocked on the other agent:
-- A's backend PR #296 (`revamp/a-admin-console`, migration 48) must merge first; this branch contains its tip 1c85cd5.
+- A's backend PRs #296 (`revamp/a-admin-console`, migration 48) and #298 (`revamp/a-admin-security`) must merge first; this branch contains both.
 
 Questions for the owner: none yet. Checking the pages on the branch Preview needs you to sign in as a Nexa admin.
 

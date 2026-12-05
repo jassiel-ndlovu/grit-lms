@@ -35,7 +35,7 @@ const COLUMNS: AdminColumn[] = [
 ];
 
 export default async function PayoutsPage({ searchParams }: { searchParams: Promise<RawParams> }) {
-  const { ctx } = await requireAdminPage(adminRoutes.payouts);
+  const { ctx, perms } = await requireAdminPage(adminRoutes.payouts);
   const f = readFilters(await searchParams, PAYOUT_FILTERS);
   const page = await adminListPayoutAccounts({ status: f.status as never, held: yesNo(f.held), workspaceId: f.workspaceId, cursor: f.cursor, limit: 50 });
   const base = adminRoutes.payouts;
@@ -67,7 +67,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
         <Rand cents={a.collected30dCents} />
       </Link>,
       <Day key="v" iso={a.verifiedAt} ctx={ctx} />,
-      <PayoutHoldAction key="act" account={{ id: a.id, businessName: a.businessName, hold: a.hold }} />,
+      perms.money ? <PayoutHoldAction key="act" account={{ id: a.id, businessName: a.businessName, hold: a.hold }} /> : null,
     ],
     csv: [a.workspace.id, a.workspace.name, a.businessName, a.bankName, a.accountNumberLast4, a.status, a.hold ? "yes" : "no", a.hold?.reason ?? null, a.hold?.until ?? null, a.openRecoveriesCents, a.collected30dCents, a.verifiedAt, a.id],
   }));

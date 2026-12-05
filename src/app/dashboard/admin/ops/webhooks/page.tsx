@@ -33,7 +33,7 @@ const COLUMNS: AdminColumn[] = [
 ];
 
 export default async function WebhooksPage({ searchParams }: { searchParams: Promise<RawParams> }) {
-  const { ctx } = await requireAdminPage(adminRoutes.webhooks);
+  const { ctx, perms } = await requireAdminPage(adminRoutes.webhooks);
   const f = readFilters(await searchParams, WEBHOOK_FILTERS);
   const page = await adminListWebhookDeliveries({ status: f.status as never, workspaceId: f.workspaceId, endpointId: f.endpointId, cursor: f.cursor, limit: 50 });
   const base = adminRoutes.webhooks;
@@ -55,7 +55,7 @@ export default async function WebhooksPage({ searchParams }: { searchParams: Pro
       <span key="n" className="tabular-nums">{d.attempts}</span>,
       <span key="l" className="text-xs">{d.lastStatus ?? "—"}{d.lastError ? <span className="text-destructive block line-clamp-2">{d.lastError}</span> : null}</span>,
       <Day key="dl" iso={d.deliveredAt} ctx={ctx} time />,
-      d.status === "FAILED" && d.endpoint.active ? <RetryWebhook key="r" delivery={{ id: d.id, event: d.event, url: d.endpoint.url }} /> : null,
+      perms.ops && d.status === "FAILED" && d.endpoint.active ? <RetryWebhook key="r" delivery={{ id: d.id, event: d.event, url: d.endpoint.url }} /> : null,
     ],
     csv: [d.at, d.event, d.endpoint.id, d.endpoint.url, d.status, d.attempts, d.lastStatus, d.lastError, d.deliveredAt, d.workspaceId, d.id],
   }));

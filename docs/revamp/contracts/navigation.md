@@ -7,7 +7,7 @@ Owner: Agent B. Reader: Agent A. Status: **Draft 5, 2026-12-05.** A asks for cha
 Research behind it: [b/research/05-navigation.md](../b/research/05-navigation.md).
 
 Changes in Draft 5:
-- The admin persona's sidebar is the Nexa admin console: Accounts, Workspaces, Money (with billing on), Operations and Audit. Each console page's ribbon holds its section's other views, and Ctrl+K lists every view (`src/components/admin/routes.ts`).
+- The admin persona's sidebar is the Nexa admin console: Accounts, Workspaces, Money (with billing on), Operations, Audit and Admin team. Each console page's ribbon holds its section's other views, and Ctrl+K lists every view (`src/components/admin/routes.ts`).
 - The banner slot is B's `<ShellBanners viewer />`. It holds the impersonation banner (live timer and Stop), a paused-organisation notice (`viewer.workspace.suspended`, contracts/admin.md 3.3), then A's other account banners. A agreed on 5 Dec that B drops A's own "impersonation" item.
 - `/dashboard/manage-users` redirects: Nexa admins go to `/dashboard/admin/accounts`, staff to `/dashboard/students`.
 
@@ -117,7 +117,7 @@ The layout calls `getViewer()` once and passes `navSectionsFor(viewer)` to `AppS
 | --- | --- |
 | `learner` | Learning: Courses, Find courses, Calendar, Tests, Assignments, Grades (`grades.view`) |
 | `staff` | Teaching: Courses (`courses.edit`), Calendar, Tests, Assignments, Gradebook and Analytics (`grades.view`). People: Students and Join requests (`learners.invite`), Members (`members.invite`) |
-| `admin` | Accounts: Accounts. Workspaces: Workspaces. Money (with billing on): Revenue, Payments, Workspace billing, Discount codes; the Money ribbon adds Platform invoices, Dunning, Fee invoices, Refunds, Payouts, Recoveries, Redemptions, Plans and prices, Reconciliation, Payment events and Retention. Operations: Platform health, Support, Enquiries, Onboarding; the Operations ribbon adds Email queue, Job runs, Webhooks and Rate limits. Audit: Audit log. Every link needs `admin.console`; console pages also need `platformRole = NEXA_ADMIN` and are refused while impersonating |
+| `admin` | Accounts: Accounts. Workspaces: Workspaces. Money (with billing on): Revenue, Payments, Workspace billing, Discount codes; the Money ribbon adds Platform invoices, Dunning, Fee invoices, Refunds, Payouts, Recoveries, Redemptions, Plans and prices, Reconciliation, Payment events and Retention. Operations: Platform health, Support, Enquiries, Onboarding; the Operations ribbon adds Email queue, Job runs, Webhooks and Rate limits. Audit: Audit log. Admin team: Approvals, Staff. Every link needs `admin.console`; what a page lets the admin do follows their staff role (`admin-perms.ts`); console pages also need `platformRole = NEXA_ADMIN` and are refused while impersonating |
 | `guardian` | Learning: Calendar (one child at a time, `?child=`; #149) and Find courses (ask to join for a child). Children's pages come in Phase 1 |
 | `none` | Top and foot only |
 

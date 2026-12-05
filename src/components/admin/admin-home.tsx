@@ -12,10 +12,12 @@ import { PageFrame, PageSection, PageTitle } from "@/components/shell/page-frame
 import { Card } from "@/components/ui/card";
 import { Kbd } from "@/components/ui/kbd";
 import { adminPlatformKpis } from "@/features/admin/console/account-queries";
+import { adminPendingApprovalCount } from "@/features/admin/console/staff-queries";
 import { formatRand } from "@/features/courses/lib/billing-ui";
 
 import { KIND_LABEL, ACCOUNT_KINDS } from "./accounts/account-labels";
 import { attentionItems, type PlatformKpis } from "./home-rules";
+import { enforceAdminSignIn } from "./require-admin";
 import { adminRoutes } from "./routes";
 
 const STATE_LABEL: Record<string, string> = {
@@ -44,8 +46,9 @@ function Tile({ label, value, href, tone }: { label: string; value: React.ReactN
 }
 
 export async function AdminHome({ firstName }: { firstName: string }) {
-  const k: PlatformKpis = await adminPlatformKpis();
-  const attention = attentionItems(k);
+  await enforceAdminSignIn("/dashboard");
+  const [k, pendingApprovals]: [PlatformKpis, number] = await Promise.all([adminPlatformKpis(), adminPendingApprovalCount()]);
+  const attention = attentionItems(k, { pendingApprovals });
   const n = (v: number) => v.toLocaleString("en-ZA").replace(/ /g, " ");
 
   return (

@@ -25,7 +25,7 @@ const WITHIN = [
 ];
 
 export default async function RateLimitsPage({ searchParams }: { searchParams: Promise<RawParams> }) {
-  const { ctx } = await requireAdminPage(adminRoutes.rateLimits);
+  const { ctx, perms } = await requireAdminPage(adminRoutes.rateLimits);
   const f = readFilters(await searchParams, RATE_LIMIT_FILTERS);
   const rows = await adminListRateLimits({ q: f.q, withinMinutes: Number(f.within ?? "60"), limit: 100 });
 
@@ -39,7 +39,7 @@ export default async function RateLimitsPage({ searchParams }: { searchParams: P
         empty="No counters touched in this window."
         rows={rows.map((r) => ({
           key: r.id,
-          cells: [<code key="k" className="text-xs break-all">{r.key}</code>, r.count.toLocaleString("en-ZA"), <Day key="l" iso={r.lastRequestAt} ctx={ctx} time />, <ClearRateLimit key="c" limit={{ id: r.id, key: r.key, count: r.count }} />],
+          cells: [<code key="k" className="text-xs break-all">{r.key}</code>, r.count.toLocaleString("en-ZA"), <Day key="l" iso={r.lastRequestAt} ctx={ctx} time />, perms.ops ? <ClearRateLimit key="c" limit={{ id: r.id, key: r.key, count: r.count }} /> : null],
         }))}
       />
     </AdminFrame>

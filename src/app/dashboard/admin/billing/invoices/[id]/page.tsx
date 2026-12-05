@@ -18,7 +18,7 @@ interface PageProps {
 }
 
 export default async function AdminInvoicePage({ params }: PageProps) {
-  const { ctx, canOverride } = await requireAdminBillingPage();
+  const { ctx, canOverride, canRefund } = await requireAdminBillingPage();
   const { id } = await params;
   let invoice;
   try {
@@ -38,7 +38,7 @@ export default async function AdminInvoicePage({ params }: PageProps) {
       title={invoice.number}
       type="record"
     >
-      <AdminInvoiceDetail invoice={invoice} workspaceName={ws.name} ctx={ctx} canOverride={canOverride} />
+      <AdminInvoiceDetail invoice={invoice} workspaceName={ws.name} ctx={ctx} canOverride={canOverride} canRefund={canRefund} />
     </AdminBillingFrame>
   );
 }

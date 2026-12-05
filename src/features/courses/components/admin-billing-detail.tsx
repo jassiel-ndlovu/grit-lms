@@ -182,11 +182,14 @@ export function AdminInvoiceDetail({
   workspaceName,
   ctx,
   canOverride,
+  canRefund = false,
 }: {
   invoice: AdminInvoice;
   workspaceName: string;
   ctx: DateContext;
   canOverride: boolean;
+  /** admin.refund (Finance, Super admin). */
+  canRefund?: boolean;
 }) {
   const d = days(ctx);
   const chip = invoiceChip(inv.status, inv.paidAt ? d.short(inv.paidAt) : null);
@@ -235,7 +238,7 @@ export function AdminInvoiceDetail({
                   </span>
                   <span className="flex items-center gap-2">
                     <span className="tabular-nums">{formatRand(p.amountCents)}</span>
-                    {canOverride && p.paymentId && p.refundableCents > 0 ? (
+                    {canRefund && p.paymentId && p.refundableCents > 0 ? (
                       <RefundButton payment={{ paymentId: p.paymentId, refundableCents: p.refundableCents }} invoiceNumber={inv.number} />
                     ) : null}
                   </span>

@@ -31,7 +31,7 @@ const COLUMNS: AdminColumn[] = [
 ];
 
 export default async function ProviderEventsPage({ searchParams }: { searchParams: Promise<RawParams> }) {
-  const { ctx } = await requireAdminPage(adminRoutes.events);
+  const { ctx, perms } = await requireAdminPage(adminRoutes.events);
   const f = readFilters(await searchParams, EVENT_FILTERS);
   const to = endOfDay(f.to);
   const page = await adminListProviderEvents({ status: f.status as never, type: f.type, reference: f.reference, from: f.from, to, cursor: f.cursor, limit: 50 });
@@ -57,7 +57,7 @@ export default async function ProviderEventsPage({ searchParams }: { searchParam
       <div key="d" className="min-w-56 space-y-1">
         {e.error ? <p className="text-destructive text-xs">{e.error}</p> : null}
         <JsonPane value={e.payload} title="Payload" />
-        {e.status === "FAILED" || e.status === "RECEIVED" ? <RetryEvent event={{ id: e.id, type: e.type, reference: e.reference }} /> : null}
+        {perms.money && (e.status === "FAILED" || e.status === "RECEIVED") ? <RetryEvent event={{ id: e.id, type: e.type, reference: e.reference }} /> : null}
       </div>,
     ],
     csv: [e.receivedAt, e.provider, e.type, e.reference, e.status, e.attempts, e.processedAt, e.error, e.id],

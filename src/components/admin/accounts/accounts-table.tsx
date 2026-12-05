@@ -85,6 +85,7 @@ export function AccountsTable({
   olderHref,
   newestHref,
   exportHref,
+  canAct = true,
 }: {
   columns: AdminColumn[];
   rows: AdminRow[];
@@ -93,6 +94,8 @@ export function AccountsTable({
   olderHref: string | null;
   newestHref: string | null;
   exportHref: string;
+  /** admin.accounts: shows the bulk actions. */
+  canAct?: boolean;
 }) {
   const [open, setOpen] = React.useState<{ key: BulkKey; ids: string[] } | null>(null);
   const byId = React.useMemo(() => new Map(who.map((w) => [w.id, w])), [who]);
@@ -108,7 +111,7 @@ export function AccountsTable({
         newestHref={newestHref}
         exportHref={exportHref}
         empty={<p className="text-muted-foreground border-border rounded-md border border-dashed p-6 text-center text-sm">No accounts match these filters. Clear a filter or search by part of the email.</p>}
-        bulk={(ids) => (
+        bulk={!canAct ? undefined : (ids) => (
           <>
             {(Object.keys(BULK) as BulkKey[]).map((k) => (
               <Button key={k} type="button" size="sm" variant={k === "suspend" ? "destructive" : "outline"} onClick={() => setOpen({ key: k, ids })}>

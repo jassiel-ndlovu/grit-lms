@@ -35,7 +35,7 @@ type Ws = Awaited<ReturnType<typeof adminGetWorkspace>>;
 
 export default async function AdminWorkspacePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string }> }) {
   const { id } = await params;
-  const { ctx, canOverride } = await requireAdminPage(adminRoutes.workspace(id));
+  const { ctx, perms } = await requireAdminPage(adminRoutes.workspace(id));
   const tab = pickTab(WORKSPACE_TABS, (await searchParams).tab);
   let ws: Ws;
   try {
@@ -66,8 +66,8 @@ export default async function AdminWorkspacePage({ params, searchParams }: { par
           <Button asChild size="sm" variant="outline">
             <Link href={`${adminRoutes.accounts}?workspaceId=${w.id}`}>People</Link>
           </Button>
-          <WorkspacePause workspace={{ id: w.id, name: w.name, paused: Boolean(w.suspended), members: ws.members.length }} />
-          {billingOn && canOverride ? <WorkspaceActions workspace={{ workspaceId: w.id, name: w.name, state: w.billingState as BillingState }} /> : null}
+          {perms.accounts ? <WorkspacePause workspace={{ id: w.id, name: w.name, paused: Boolean(w.suspended), members: ws.members.length }} /> : null}
+          {billingOn && perms.money ? <WorkspaceActions workspace={{ workspaceId: w.id, name: w.name, state: w.billingState as BillingState }} /> : null}
         </div>
       }
       tabs={WORKSPACE_TABS.map((t) => ({ label: WORKSPACE_TAB_LABEL[t], href: adminRoutes.workspace(w.id, t) }))}
@@ -154,7 +154,7 @@ export default async function AdminWorkspacePage({ params, searchParams }: { par
 
       {tab === "billing" ? (
         ws.billing ? (
-          <WorkspaceDetail ws={ws.billing} ctx={ctx} canOverride={canOverride} />
+          <WorkspaceDetail ws={ws.billing} ctx={ctx} canOverride={perms.money} />
         ) : (
           <p className="text-muted-foreground text-sm">No billing record yet{billingOn ? "" : ", and billing is switched off on this deployment"}.</p>
         )

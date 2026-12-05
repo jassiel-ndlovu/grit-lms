@@ -21,7 +21,7 @@ interface PageProps {
 }
 
 export default async function AdminRecoveriesPage({ searchParams }: PageProps) {
-  const { ctx, canOverride } = await requireAdminBillingPage();
+  const { ctx, canRefund } = await requireAdminBillingPage();
   const status = parseRecoveryStatus((await searchParams).status);
   const items = await adminListPayoutRecoveries(status ? { status } : {});
   const href = (s: string | null) => (s ? `${adminBillingRoutes.recoveries}?status=${s}` : adminBillingRoutes.recoveries);
@@ -41,13 +41,13 @@ export default async function AdminRecoveriesPage({ searchParams }: PageProps) {
             </Link>
           ))}
         </nav>
-        {canOverride ? <FeeRefundButton /> : null}
+        {canRefund ? <FeeRefundButton /> : null}
       </div>
       <p className="text-muted-foreground text-sm">
         A payee gets a notice of deduction when Paystack processes the refund. From 7 days later, at most half of each
         payout goes to what they owe; after 60 days with nothing recovered they&apos;re emailed a card invoice.
       </p>
-      <RecoveryTable items={items} ctx={ctx} canOverride={canOverride} now={new Date().toISOString()} filtered={status != null} />
+      <RecoveryTable items={items} ctx={ctx} canOverride={canRefund} now={new Date().toISOString()} filtered={status != null} />
     </AdminBillingFrame>
   );
 }

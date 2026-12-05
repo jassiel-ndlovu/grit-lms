@@ -41,12 +41,13 @@ import {
 import { adminStartImpersonation } from "@/features/admin/console/impersonation-actions";
 
 import { ActionDialog } from "../action-dialog";
-import { actionOutcome } from "../action-result";
+import { actionOutcome, isPendingText } from "../action-result";
 import type { ActionPreview } from "../dialog-rules";
 import { FILTER_SELECT } from "../filter-bar";
 import { adminRoutes } from "../routes";
 import { SignInCodeDialog } from "./sign-in-code-dialog";
 import { LEGACY_ROLES, STATUS_LABEL, type AccountStatus } from "./account-labels";
+import type { AdminPerms } from "../admin-perms";
 
 export interface AccountSummary {
   id: string;
@@ -74,32 +75,34 @@ type Key =
 const preview = (p: Partial<ActionPreview> & Pick<ActionPreview, "changes" | "undoable">): ActionPreview => ({ warnings: [], ...p });
 const today = () => new Date().toISOString().slice(0, 10);
 
-export function AccountActions({ a, canOverride, canImpersonate, deletionsOn }: { a: AccountSummary; canOverride: boolean; canImpersonate: boolean; deletionsOn: boolean }) {
+export function AccountActions({ a, perms, deletionsOn }: { a: AccountSummary; perms: AdminPerms; deletionsOn: boolean }) {
   const [open, setOpen] = React.useState<Key | null>(null);
   const [code, setCode] = React.useState<string | null>(null);
   const deleted = a.status === "deleted";
   const suspended = a.status === "suspended";
   const scheduled = a.status === "deletion_scheduled";
   const adminTarget = a.platformRole === "NEXA_ADMIN";
-  // Acting on another Nexa admin, or anything destructive, needs override (admin.md 1).
-  const may = (destructive: boolean) => !a.isSelf && (!adminTarget || canOverride) && (!destructive || canOverride);
+  // Each action needs its own permission (admin.md 8.2a); acting on another
+  // Nexa admin also needs admin.override (Super admin).
+  const may = (perm: boolean) => perm && !a.isSelf && (!adminTarget || perms.override);
+  const canImpersonate = perms.impersonate;
 
   const items: { key: Key; label: string; show: boolean; enabled: boolean; danger?: boolean; group: string }[] = [
     { group: "Access", key: "impersonate", label: "View as this person…", show: true, enabled: canImpersonate && !a.isSelf && !adminTarget && !suspended && !deleted },
-    { group: "Access", key: "suspend", label: "Suspend…", show: !suspended && !deleted, enabled: may(false), danger: true },
-    { group: "Access", key: "unsuspend", label: "Unsuspend…", show: suspended, enabled: may(false) },
-    { group: "Security", key: "reset", label: "Force a password reset…", show: !deleted, enabled: may(false) },
-    { group: "Security", key: "revoke", label: `Sign out everywhere (${a.sessions})…`, show: !deleted, enabled: may(false) && a.sessions > 0 },
-    { group: "Security", key: "twofa", label: "Reset two-factor…", show: a.twoFactorEnabled && !deleted, enabled: may(true), danger: true },
-    { group: "Security", key: "verify", label: "Mark email verified…", show: !a.emailVerified && !a.emailIsPlaceholder && !deleted, enabled: may(false) },
-    { group: "Security", key: "unverify", label: "Mark email unverified…", show: a.emailVerified && !deleted, enabled: may(false) },
-    { group: "Security", key: "email", label: "Change email…", show: !deleted, enabled: may(true), danger: true },
-    { group: "Roles", key: "platform", label: adminTarget ? "Remove Nexa admin…" : "Make Nexa admin…", show: !deleted, enabled: !a.isSelf && canOverride, danger: true },
-    { group: "Roles", key: "legacy", label: "Change legacy role…", show: !deleted, enabled: may(false) },
-    { group: "Roles", key: "link", label: "Link a parent or child…", show: !deleted, enabled: may(false) },
-    { group: "Deletion", key: "schedule", label: "Schedule deletion…", show: !scheduled && !deleted, enabled: may(true), danger: true },
-    { group: "Deletion", key: "cancelDeletion", label: "Cancel deletion…", show: scheduled, enabled: may(false) },
-    { group: "Deletion", key: "deleteNow", label: "Delete now…", show: !deleted, enabled: may(true) && deletionsOn, danger: true },
+    { group: "Access", key: "suspend", label: "Suspend…", show: !suspended && !deleted, enabled: may(perms.accounts), danger: true },
+    { group: "Access", key: "unsuspend", label: "Unsuspend…", show: suspended, enabled: may(perms.accounts) },
+    { group: "Security", key: "reset", label: "Force a password reset…", show: !deleted, enabled: may(perms.accounts) },
+    { group: "Security", key: "revoke", label: `Sign out everywhere (${a.sessions})…`, show: !deleted, enabled: may(perms.accounts) && a.sessions > 0 },
+    { group: "Security", key: "twofa", label: "Reset two-factor…", show: a.twoFactorEnabled && !deleted, enabled: may(perms.security), danger: true },
+    { group: "Security", key: "verify", label: "Mark email verified…", show: !a.emailVerified && !a.emailIsPlaceholder && !deleted, enabled: may(perms.accounts) },
+    { group: "Security", key: "unverify", label: "Mark email unverified…", show: a.emailVerified && !deleted, enabled: may(perms.accounts) },
+    { group: "Security", key: "email", label: "Change email…", show: !deleted, enabled: may(perms.security), danger: true },
+    { group: "Roles", key: "platform", label: adminTarget ? "Remove Nexa admin…" : "Make Nexa admin…", show: !deleted, enabled: !a.isSelf && perms.staff, danger: true },
+    { group: "Roles", key: "legacy", label: "Change legacy role…", show: !deleted, enabled: may(perms.accounts) },
+    { group: "Roles", key: "link", label: "Link a parent or child…", show: !deleted, enabled: may(perms.accounts) },
+    { group: "Deletion", key: "schedule", label: "Schedule deletion…", show: !scheduled && !deleted, enabled: may(perms.accounts), danger: true },
+    { group: "Deletion", key: "cancelDeletion", label: "Cancel deletion…", show: scheduled, enabled: may(perms.accounts) },
+    { group: "Deletion", key: "deleteNow", label: "Delete now…", show: !deleted, enabled: may(perms.delete) && deletionsOn, danger: true },
   ];
   const groups = [...new Set(items.filter((i) => i.show).map((i) => i.group))];
 
@@ -520,11 +523,14 @@ function AccountDialog({ k, a, close, onCode }: { k: Key; a: AccountSummary; clo
               undoable: false,
               undoHint: "There is no restore after deletion.",
               confirmText: a.confirmToken,
-              warnings: a.soleOwnerOf.length ? [`They're the only owner of ${a.soleOwnerOf.join(", ")}. Transfer ownership first, or this is refused.`] : [],
+              warnings: [
+                ...(a.soleOwnerOf.length ? [`They're the only owner of ${a.soleOwnerOf.join(", ")}. Transfer ownership first, or this is refused.`] : []),
+                "Deleting now needs a second admin's approval. Nothing changes until another admin approves it on Approvals.",
+              ],
             })
           }
           run={async (reason, confirm) => actionOutcome(await adminDeleteNow({ userId: a.id, reason, confirm }), "Account deleted.")}
-          onDone={() => router.push(adminRoutes.accounts)}
+          onDone={(r) => (isPendingText(r.ok) ? null : router.push(adminRoutes.accounts))}
         />
       );
   }

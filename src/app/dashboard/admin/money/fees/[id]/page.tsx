@@ -27,7 +27,7 @@ type Fee = Awaited<ReturnType<typeof adminGetFeeInvoice>>;
 
 export default async function FeeInvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { ctx, canOverride } = await requireAdminPage(adminRoutes.fee(id));
+  const { ctx, perms } = await requireAdminPage(adminRoutes.fee(id));
   let inv: Fee;
   try {
     inv = await adminGetFeeInvoice({ id });
@@ -46,7 +46,7 @@ export default async function FeeInvoicePage({ params }: { params: Promise<{ id:
       title={inv.number}
       status={<Chip table={FEE_INVOICE_STATUS} value={inv.status} />}
       description={<CopyId id={inv.id} label="invoice id" />}
-      actions={<FeeInvoiceActions canOverride={canOverride} inv={{ id: inv.id, number: inv.number, status: inv.status, totalCents: inv.totalCents, paidCents: paidOnline + paidOffsite, dueAt: inv.dueAt }} />}
+      actions={perms.money ? <FeeInvoiceActions inv={{ id: inv.id, number: inv.number, status: inv.status, totalCents: inv.totalCents, paidCents: paidOnline + paidOffsite, dueAt: inv.dueAt }} /> : null}
     >
       <div className="grid gap-6 lg:grid-cols-2">
         <PageSection title="Invoice">

@@ -50,7 +50,7 @@ const COLUMNS: AdminColumn[] = [
 const CSV = ["id", "name", "email", "username", "kinds", "status", "platformRole", "legacyRole", "emailVerified", "twoFactor", "workspaces", "createdAt", "lastSignInAt"];
 
 export default async function AdminAccountsPage({ searchParams }: { searchParams: Promise<RawParams> }) {
-  const { ctx, canOverride } = await requireAdminPage(adminRoutes.accounts);
+  const { ctx, perms } = await requireAdminPage(adminRoutes.accounts);
   const f = readFilters(await searchParams, ACCOUNT_FILTERS);
   const page = await adminSearchUsers(accountQueryInput(f));
   const now = Date.now();
@@ -103,7 +103,7 @@ export default async function AdminAccountsPage({ searchParams }: { searchParams
       section="accounts"
       title="Accounts"
       description="Every person on Nexa: students, parents, tutors, organisation staff and Nexa admins. Open one to see everything about it and to act on it."
-      actions={<CreateAccountDialog canOverride={canOverride} />}
+      actions={perms.accounts ? <CreateAccountDialog canOverride={perms.staff} /> : null}
     >
       <FilterBar
         searchLabel="Name, email, username or user id"
@@ -136,6 +136,7 @@ export default async function AdminAccountsPage({ searchParams }: { searchParams
         olderHref={page.nextCursor ? withFilters(adminRoutes.accounts, f, { cursor: page.nextCursor }) : null}
         newestHref={f.cursor ? withFilters(adminRoutes.accounts, f, { cursor: undefined }) : null}
         exportHref={exportHref("users", f)}
+        canAct={perms.accounts}
       />
     </AdminFrame>
   );

@@ -48,6 +48,10 @@ export const adminRoutes = {
   onboarding: `${BASE}/onboarding`,
   enquiries: `${BASE}/enquiries`,
 
+  // Admin team (admin.md 8.2a).
+  approvals: `${BASE}/approvals`,
+  staff: `${BASE}/staff`,
+
   audit: (filters?: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries(filters ?? {})) if (v) p.set(k, v);
@@ -86,7 +90,7 @@ export function pickTab<T extends string>(tabs: readonly T[], raw: unknown): T {
   return typeof raw === "string" && (tabs as readonly string[]).includes(raw) ? (raw as T) : tabs[0];
 }
 
-export type AdminSectionKey = "accounts" | "workspaces" | "money" | "ops" | "audit";
+export type AdminSectionKey = "accounts" | "workspaces" | "money" | "ops" | "audit" | "team";
 
 export interface AdminSection {
   key: AdminSectionKey;
@@ -134,6 +138,14 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     ],
   },
   { key: "audit", label: "Audit", links: [{ label: "Audit log", href: adminRoutes.audit() }] },
+  {
+    key: "team",
+    label: "Admin team",
+    links: [
+      { label: "Approvals", href: adminRoutes.approvals },
+      { label: "Staff and sign-in rules", href: adminRoutes.staff },
+    ],
+  },
 ];
 
 /** The section a path belongs to, or null outside the console. */

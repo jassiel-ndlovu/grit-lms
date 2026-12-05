@@ -32,7 +32,7 @@ const COLUMNS: AdminColumn[] = [
 ];
 
 export default async function EmailsPage({ searchParams }: { searchParams: Promise<RawParams> }) {
-  const { ctx } = await requireAdminPage(adminRoutes.emails);
+  const { ctx, perms } = await requireAdminPage(adminRoutes.emails);
   const f = readFilters(await searchParams, EMAIL_FILTERS);
   const until = untilExclusive(f.until);
   const page = await adminListEmails({ to: f.to, status: f.status as never, template: f.template, workspaceId: f.workspaceId, from: f.from, until, cursor: f.cursor, limit: 50 });
@@ -55,8 +55,8 @@ export default async function EmailsPage({ searchParams }: { searchParams: Promi
         <Day key="x" iso={e.sentAt ?? (e.status === "QUEUED" || e.status === "FAILED" ? e.nextAttemptAt : null)} ctx={ctx} time />,
         <span key="err" className="text-destructive line-clamp-2 text-xs">{e.lastError ?? ""}</span>,
         <span key="act" className="flex gap-1">
-          {(e.status === "SENT" || e.status === "FAILED") && e.priority !== "AUTH" ? <ResendEmail email={facts} /> : null}
-          {e.status === "QUEUED" || e.status === "FAILED" ? <SuppressEmail email={facts} /> : null}
+          {perms.ops && (e.status === "SENT" || e.status === "FAILED") && e.priority !== "AUTH" ? <ResendEmail email={facts} /> : null}
+          {perms.ops && (e.status === "QUEUED" || e.status === "FAILED") ? <SuppressEmail email={facts} /> : null}
         </span>,
       ],
       csv: [e.at, e.to, e.template, e.category, e.priority, e.status, e.attempts, e.sentAt, e.nextAttemptAt, e.lastError, e.workspaceId, e.userId, e.id],
@@ -64,7 +64,7 @@ export default async function EmailsPage({ searchParams }: { searchParams: Promi
   });
 
   return (
-    <AdminFrame section="ops" crumbs={[{ label: "Email queue" }]} title="Email queue" description="Every email Nexa sent or is about to send, newest first. The contents aren't shown: they can hold sign-in links." actions={<SuppressAddress />}>
+    <AdminFrame section="ops" crumbs={[{ label: "Email queue" }]} title="Email queue" description="Every email Nexa sent or is about to send, newest first. The contents aren't shown: they can hold sign-in links." actions={perms.ops ? <SuppressAddress /> : null}>
       <FilterBar
         searchKey="to"
         searchLabel="Recipient email, or part of it"

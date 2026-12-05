@@ -33,7 +33,7 @@ type Account = Awaited<ReturnType<typeof adminGetAccount>>;
 
 export default async function AdminAccountPage({ params, searchParams }: { params: Promise<{ userId: string }>; searchParams: Promise<{ tab?: string }> }) {
   const { userId } = await params;
-  const { viewer, ctx, canOverride, canImpersonate } = await requireAdminPage(adminRoutes.account(userId));
+  const { viewer, ctx, perms } = await requireAdminPage(adminRoutes.account(userId));
   const tab = pickTab(ACCOUNT_TABS, (await searchParams).tab);
 
   let acc: Account;
@@ -71,7 +71,7 @@ export default async function AdminAccountPage({ params, searchParams }: { param
       eyebrow={u.kinds.length ? u.kinds.map((k) => KIND_LABEL[k]).join(" · ") : "Account"}
       title={u.name}
       status={<StatusChip tone={STATUS_TONE[u.status]}>{STATUS_LABEL[u.status]}</StatusChip>}
-      actions={<AccountActions a={summary} canOverride={canOverride} canImpersonate={canImpersonate} deletionsOn={accountDeletionsEnabled()} />}
+      actions={<AccountActions a={summary} perms={perms} deletionsOn={accountDeletionsEnabled()} />}
       description={
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span>{u.emailIsPlaceholder ? `@${u.username ?? "no email"} (no email)` : u.email}</span>
@@ -151,7 +151,8 @@ export default async function AdminAccountPage({ params, searchParams }: { param
                     key="a"
                     m={{ id: m.id, role: m.role, status: m.status, workspace: { id: m.workspace.id, name: m.workspace.name, confirmToken: m.workspace.confirmToken } }}
                     person={{ id: u.id, name: u.name }}
-                    canOverride={canOverride}
+                    canChange={perms.accounts}
+                    canTransfer={perms.merge}
                   />,
                 ],
               }))}
@@ -170,7 +171,7 @@ export default async function AdminAccountPage({ params, searchParams }: { param
                   l.isMinor ? "Yes" : "No",
                   l.paymentVisible ? "Yes" : "No",
                   l.enrolments.length,
-                  <MoveLearner key="m" learnerId={l.id} from={l.workspace.name} person={{ name: u.name, confirmToken: u.confirmToken }} canOverride={canOverride} />,
+                  <MoveLearner key="m" learnerId={l.id} from={l.workspace.name} person={{ name: u.name, confirmToken: u.confirmToken }} canMove={perms.merge} />,
                 ],
               }))}
             />

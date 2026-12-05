@@ -17,7 +17,7 @@ import { adminListTiers } from "@/features/admin/console/money-queries";
 export const metadata = { title: "Plans and prices · Nexa admin" };
 
 export default async function TiersPage() {
-  const { ctx, canOverride } = await requireAdminPage(adminRoutes.tiers);
+  const { ctx, perms } = await requireAdminPage(adminRoutes.tiers);
   const tiers = await adminListTiers();
   const now = Date.now();
   const byKey = new Map<string, typeof tiers>();
@@ -30,7 +30,7 @@ export default async function TiersPage() {
         const current = rows.find((r) => r.current);
         return (
           <PageSection key={key} title={`${current?.name ?? rows[0].name} (${key})`} description={current ? undefined : "No price is in force today."}
-            actions={canOverride && (key === "CORE" || key === "PLUS" || key === "PRO") ? <AddTierPrice tier={{ key, name: (current ?? rows[rows.length - 1]).name, priceCents: (current ?? rows[rows.length - 1]).priceCents, aiMarksPerStudent: (current ?? rows[rows.length - 1]).aiMarksPerStudent }} /> : null}
+            actions={perms.pricing && (key === "CORE" || key === "PLUS" || key === "PRO") ? <AddTierPrice tier={{ key, name: (current ?? rows[rows.length - 1]).name, priceCents: (current ?? rows[rows.length - 1]).priceCents, aiMarksPerStudent: (current ?? rows[rows.length - 1]).aiMarksPerStudent }} /> : null}
           >
             <MiniTable
               label={`${key} prices`}

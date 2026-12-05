@@ -34,8 +34,10 @@ export interface AttentionItem {
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Most urgent first; nothing for a zero. */
-export function attentionItems(k: PlatformKpis): AttentionItem[] {
+export function attentionItems(k: PlatformKpis, more: { pendingApprovals?: number } = {}): AttentionItem[] {
   const out: AttentionItem[] = [];
+  // Other admins' requests waiting for a second admin (admin.md 8.2a); they expire.
+  if (more.pendingApprovals) out.push({ key: "approvals", tone: "warning", label: `${plural(more.pendingApprovals, "request waits", "requests wait")} for your approval`, href: adminRoutes.approvals });
   if (k.failedPayments7d.count) out.push({ key: "payments", tone: "danger", label: `${plural(k.failedPayments7d.count, "payment", "payments")} failed in the last 7 days`, href: `${adminRoutes.payments}?status=FAILED` });
   if (k.providerEventFailures24h) out.push({ key: "events", tone: "danger", label: `${plural(k.providerEventFailures24h, "payment event", "payment events")} failed to process today`, href: `${adminRoutes.events}?status=FAILED` });
   if (k.jobFailures24h) out.push({ key: "jobs", tone: "danger", label: `${plural(k.jobFailures24h, "scheduled job", "scheduled jobs")} failed today`, href: `${adminRoutes.jobs}?ok=no` });

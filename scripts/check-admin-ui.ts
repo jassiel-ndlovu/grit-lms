@@ -8,7 +8,8 @@
  */
 
 import { ACCOUNT_FILTERS, accountQueryInput, exportHref } from "../src/components/admin/accounts/account-labels";
-import { actionOutcome, splitServerError } from "../src/components/admin/action-result";
+import { actionOutcome, isPendingText, pendingApproval, splitServerError } from "../src/components/admin/action-result";
+import { adminPermsOf, staffRoleLabel } from "../src/components/admin/admin-perms";
 import { csvCell, csvFileName, toCsv } from "../src/components/admin/csv";
 import { canSubmit, confirmMatches, reasonProblem, undoLine, type ActionPreview } from "../src/components/admin/dialog-rules";
 import { attentionItems, type PlatformKpis } from "../src/components/admin/home-rules";
@@ -16,6 +17,7 @@ import { minutesLeft } from "../src/components/admin/impersonation-time";
 import { DUNNING_FILTERS, PLATFORM_INVOICE_FILTERS, RECONCILE_PROBLEM, daysPastDue, endOfDay, fillBuckets, moneyExportHref, randToCents, saBucket, statusOf, yesNo } from "../src/components/admin/money/money-labels";
 import { scheduleWords, untilExclusive, waitWords } from "../src/components/admin/ops/ops-labels";
 import { ACCOUNT_TABS, ADMIN_SECTIONS, adminPaletteLinks, adminRoutes, adminSectionFor, pickTab } from "../src/components/admin/routes";
+import { APPROVAL_FILTERS, approvalActionLabel, previewValue, toActionPreview } from "../src/components/admin/team/team-labels";
 import { hasFilters, readFilters, withFilters } from "../src/components/admin/url-state";
 import { workspaceQueryInput, WORKSPACE_FILTERS } from "../src/components/admin/workspaces/workspace-labels";
 
@@ -82,7 +84,7 @@ check("account route default tab has no query", adminRoutes.account("u1"), "/das
 check("account route tab", adminRoutes.account("u1", "security"), "/dashboard/admin/accounts/u1?tab=security");
 check("pickTab falls back to the first", [pickTab(ACCOUNT_TABS, "money"), pickTab(ACCOUNT_TABS, "nope"), pickTab(ACCOUNT_TABS, undefined)], ["money", "profile", "profile"]);
 check("audit route with filters", adminRoutes.audit({ targetId: "u1", action: undefined }), "/dashboard/admin/audit?targetId=u1");
-check("sections in order", ADMIN_SECTIONS.map((s) => s.label), ["Accounts", "Workspaces", "Money", "Operations", "Audit"]);
+check("sections in order", ADMIN_SECTIONS.map((s) => s.label), ["Accounts", "Workspaces", "Money", "Operations", "Audit", "Admin team"]);
 check("section of a record page", adminSectionFor("/dashboard/admin/accounts/u1")?.key, "accounts");
 check("section of a billing page", adminSectionFor("/dashboard/admin/billing/recoveries")?.key, "money");
 check("no section outside the console", adminSectionFor("/dashboard/students"), null);
@@ -150,6 +152,26 @@ check("schedule in words", [scheduleWords("*/5 * * * *"), scheduleWords("0 * * *
 check("wait in words", [waitWords(45), waitWords(200), waitWords(18603)], ["45 minutes", "3 hours", "13 days"]);
 check("section of an ops page", adminSectionFor("/dashboard/admin/ops/emails")?.key, "ops");
 check("every ops failure on the home page links somewhere", attentionItems({ ...zero, jobFailures24h: 1, emailFailures24h: 1, webhookFailures24h: 1, providerEventFailures24h: 1 }).every((a) => a.href !== null), true);
+
+// --- Staff roles and approvals (batch 2) ----------------------------------
+check("perms from permission strings", adminPermsOf(["admin.console", "admin.money", "admin.refund"]), { accounts: false, security: false, impersonate: false, money: true, refund: true, pricing: false, ops: false, delete: false, merge: false, staff: false, approve: false, override: false });
+check("no staff role reads as Super admin", [staffRoleLabel(null), staffRoleLabel("FINANCE")], ["Super admin", "Finance"]);
+const pendingRun = { pending: true, approvalId: "ap1", expiresAt: "2026-12-06T10:00:00.000Z", preview: {}, auditId: "au1" };
+check("a pending gated action is spotted", pendingApproval(pendingRun)?.approvalId, "ap1");
+check("a normal result isn't pending", pendingApproval({ changed: true, auditId: "a" }), null);
+const pendingOutcome = actionOutcome({ data: pendingRun }, "Deleted.");
+check("pending outcome says it waits for a second admin", "ok" in pendingOutcome && isPendingText(pendingOutcome.ok), true);
+check("home lists waiting approvals", attentionItems({ ...zero }, { pendingApprovals: 2 }).map((a) => a.href), [adminRoutes.approvals]);
+check("home skips approvals when none wait", attentionItems({ ...zero }, { pendingApprovals: 0 }).length, 0);
+check("team section holds approvals and staff", [adminSectionFor("/dashboard/admin/approvals")?.key, adminSectionFor("/dashboard/admin/staff")?.key], ["team", "team"]);
+check("approval filters", readFilters({ status: "ALL", mine: "yes" }, APPROVAL_FILTERS), { status: "ALL", mine: "yes", cursor: undefined });
+check("approval action in words", [approvalActionLabel("adminDeleteNow"), approvalActionLabel("somethingNew")], ["Delete an account now", "somethingNew"]);
+check("preview values as text", [previewValue(null), previewValue(""), previewValue(5), previewValue(false), previewValue({ a: 1 })], [null, null, "5", "false", '{"a":1}']);
+check(
+  "stored preview keeps the typed confirmation",
+  toActionPreview({ changes: [{ label: "Owner", before: "Ann", after: null }], undoable: false, confirmText: "ws-1", warnings: [] }),
+  { changes: [{ label: "Owner", before: "Ann", after: null }], undoable: false, undoHint: undefined, confirmText: "ws-1", warnings: [] },
+);
 
 console.log(failures ? `\n${failures} FAILED` : "\nALL PASS");
 process.exit(failures ? 1 : 0);

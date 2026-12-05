@@ -29,11 +29,15 @@ const small = { type: "button" as const, size: "sm" as const, variant: "outline"
 export function MembershipActions({
   m,
   person,
-  canOverride,
+  canChange,
+  canTransfer,
 }: {
   m: { id: string; role: MembershipRole; status: "ACTIVE" | "SUSPENDED"; workspace: { id: string; name: string; confirmToken: string } };
   person: { id: string; name: string };
-  canOverride: boolean;
+  /** admin.accounts */
+  canChange: boolean;
+  /** admin.merge (Super admin); may still need a second admin's approval. */
+  canTransfer: boolean;
 }) {
   const [role, setRole] = React.useState<MembershipRole>(m.role);
   const [status, setStatus] = React.useState(m.status);
@@ -41,7 +45,7 @@ export function MembershipActions({
   return (
     <div className="flex flex-wrap justify-end gap-1">
       <ActionDialog
-        trigger={<Button {...small}>Change</Button>}
+        trigger={<Button {...small} disabled={!canChange}>Change</Button>}
         title={`${person.name} in ${m.workspace.name}`}
         description="Changes their role or pauses them in this workspace only. Nexa refuses a change that leaves the workspace with no active owner."
         submitLabel="Save"
@@ -84,7 +88,7 @@ export function MembershipActions({
       />
       {m.role !== "OWNER" ? (
         <ActionDialog
-          trigger={<Button {...small} disabled={!canOverride}>Make owner</Button>}
+          trigger={<Button {...small} disabled={!canTransfer}>Make owner</Button>}
           destructive
           title={`Make ${person.name} the owner of ${m.workspace.name}`}
           description="They become the owner; every current owner steps down to the role you pick. The subscription's billing email moves to them."
@@ -108,7 +112,7 @@ export function MembershipActions({
             undoable: true,
             undoHint: "Transfer it back the same way.",
             confirmText: m.workspace.confirmToken,
-            warnings: [],
+            warnings: ["Moving ownership needs a second admin. Nothing changes until another admin approves it on Approvals."],
           })}
           run={async (reason, confirm) =>
             actionOutcome(await adminTransferOwnership({ workspaceId: m.workspace.id, toUserId: person.id, demoteFormerTo: demote, reason, confirm }), `${person.name} owns ${m.workspace.name} now.`)
@@ -119,11 +123,11 @@ export function MembershipActions({
   );
 }
 
-export function MoveLearner({ learnerId, from, person, canOverride }: { learnerId: string; from: string; person: { name: string; confirmToken: string }; canOverride: boolean }) {
+export function MoveLearner({ learnerId, from, person, canMove }: { learnerId: string; from: string; person: { name: string; confirmToken: string }; canMove: boolean }) {
   const [to, setTo] = React.useState("");
   return (
     <ActionDialog
-      trigger={<Button {...small} disabled={!canOverride}>Move</Button>}
+      trigger={<Button {...small} disabled={!canMove}>Move</Button>}
       destructive
       title={`Move ${person.name} to another workspace`}
       description="Moves the student. Their classes in the old workspace end; their marks and work stay with those classes. Enrol them again in the new workspace's courses."

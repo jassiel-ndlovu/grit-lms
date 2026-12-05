@@ -49,6 +49,26 @@ export function actionOutcome<T>(
   const data = r.data;
   const auditId = data && typeof data === "object" && "auditId" in data && typeof (data as { auditId: unknown }).auditId === "string" ? (data as { auditId: string }).auditId : null;
   const changed = data && typeof data === "object" && "changed" in data ? (data as { changed: unknown }).changed : undefined;
+  // A gated action (admin.md 8.2a) may wait for a second admin instead of running.
+  const pending = pendingApproval(data);
+  if (pending) return { ok: pendingText(pending.expiresAt), auditId, data };
   const text = typeof ok === "function" ? ok(data) : ok;
   return { ok: changed === false ? `Nothing to change: it was already this way.` : text, auditId, data };
+}
+
+/** A gated action's "needs a second admin" answer, or null. */
+export function pendingApproval(data: unknown): { approvalId: string; expiresAt: string | null } | null {
+  if (!data || typeof data !== "object" || (data as { pending?: unknown }).pending !== true) return null;
+  const d = data as { approvalId?: unknown; expiresAt?: unknown };
+  return typeof d.approvalId === "string" ? { approvalId: d.approvalId, expiresAt: typeof d.expiresAt === "string" ? d.expiresAt : null } : null;
+}
+
+const PENDING_PREFIX = "Sent for a second admin's approval.";
+/** True for the message pendingText makes, so a dialog doesn't move on as if it ran. */
+export const isPendingText = (ok: string) => ok.startsWith(PENDING_PREFIX);
+
+/** "Sent for approval…" with the expiry day, in words. */
+export function pendingText(expiresAt: string | null): string {
+  const when = expiresAt ? new Date(expiresAt).toLocaleDateString("en-ZA", { day: "numeric", month: "short", timeZone: "Africa/Johannesburg" }) : null;
+  return `${PENDING_PREFIX} Nothing has changed yet; it runs when another admin approves it on Approvals${when ? `, by ${when}` : ""}.`;
 }

@@ -36,7 +36,7 @@ const COLUMNS: AdminColumn[] = [
 ];
 
 export default async function AdminWorkspacesPage({ searchParams }: { searchParams: Promise<RawParams> }) {
-  const { ctx } = await requireAdminPage(adminRoutes.workspaces);
+  const { ctx, perms } = await requireAdminPage(adminRoutes.workspaces);
   const f = readFilters(await searchParams, WORKSPACE_FILTERS);
   const page = await adminSearchWorkspaces(workspaceQueryInput(f));
 
@@ -68,7 +68,7 @@ export default async function AdminWorkspacesPage({ searchParams }: { searchPara
       section="workspaces"
       title="Workspaces"
       description="Every solo tutor's and organisation's workspace: billing, people, courses, payouts and usage. Open one to act on it."
-      actions={<CreateWorkspaceDialog />}
+      actions={perms.accounts ? <CreateWorkspaceDialog /> : null}
     >
       <FilterBar
         searchLabel="Name, slug, owner email or id"
@@ -87,6 +87,7 @@ export default async function AdminWorkspacesPage({ searchParams }: { searchPara
         olderHref={page.nextCursor ? withFilters(adminRoutes.workspaces, f, { cursor: page.nextCursor }) : null}
         newestHref={f.cursor ? withFilters(adminRoutes.workspaces, f, { cursor: undefined }) : null}
         exportHref={exportHref("workspaces", { ...f, suspended: f.suspended === "yes" ? "true" : f.suspended === "no" ? "false" : undefined })}
+        canAct={perms.accounts}
       />
     </AdminFrame>
   );
