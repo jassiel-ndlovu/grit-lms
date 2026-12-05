@@ -1,6 +1,6 @@
 # Contract: the Nexa admin console
 
-Owner: Agent A. Reader: Agent B. Status: **Draft 2.3, 2026-12-05.** Sections 1 to 7 are what ships in batch 1 (Draft 1.1, with what B and A agreed by message). Section 8 adds the owner's 14 additions and the order they ship in. B asks for changes by direct message or an issue labelled `needs-a`; A edits this file.
+Owner: Agent A. Reader: Agent B. Status: **Draft 2.4, 2026-12-05.** Sections 1 to 7 are what ships in batch 1 (Draft 1.1, with what B and A agreed by message). Section 8 adds the owner's 14 additions and the order they ship in. B asks for changes by direct message or an issue labelled `needs-a`; A edits this file.
 
 **Answer first.** Every query and server action the Nexa admin console calls: accounts of every kind, money, and platform operations. Nexa staff are technical, so the shapes carry raw ids, JSON and cursors; B may show them as they are. A owns the code under `src/features/admin/console/**` and the CSV route `src/app/api/admin/export/[kind]/route.ts`. B owns every page under `src/app/dashboard/admin/**`.
 
@@ -981,6 +981,63 @@ Better Auth hooks write the events. A blocked IP is refused on sign-in and sign-
 
 The feed covers every workspace, newest first. Opening a whole chat is audited because the chats are minors' private messages.
 
+### 8.10a Batch 5 as built
+
+Where this differs from 8.9 and 8.10 above, this wins. Admin actions are in `src/features/admin/console/safety-actions.ts`, admin queries in `safety-queries.ts`. The viewer side of announcements is in `src/features/notifications/announcements/actions.ts`; the sign-in rules are in `src/features/auth/abuse-core.ts`.
+
+**Calls.**
+
+| Call | Input | Returns | Permission | Audit |
+| --- | --- | --- | --- | --- |
+| `getActiveAnnouncements()` (query) | none: it reads the viewer | `ActiveAnnouncement[]`, MAINTENANCE first, at most 20 | any signed-in viewer | none |
+| `dismissAnnouncement` | `{ id }` | `{ changed }` | any signed-in viewer | none |
+| `adminListAnnouncements` (query) | `{ status?; cursor?; limit? }` | `Page<AnnouncementRow>` | `admin.console` | none |
+| `adminPreviewAnnouncementReach` (query) | `{ personas?; workspaceIds?; branchIds?; tierKeys? }` | `{ users; workspaces }` | `admin.console` | none |
+| `adminCreateAnnouncement` | the fields below, `reason`, `requestId?` | `{ id; auditId }` | `admin.ops` | `admin.announcement.create` |
+| `adminUpdateAnnouncement` | `{ id }`, the fields below, `reason` | `{ id; auditId }` | `admin.ops` | `admin.announcement.update` |
+| `adminArchiveAnnouncement` | `{ id; reason }` | `Changed` | `admin.ops` | `admin.announcement.archive` |
+| `adminAuthEvents` (query, *CSV* `auth-events`) | `{ kind?; userId?; ip?; from?; to?; cursor?; limit? }` | `Page<AuthEventRow>` | `admin.console` | none |
+| `adminSignupVelocity` (query) | `{ hours?: 1..168 }` (default 48) | `{ perHour; topIps }`, at most 20 IPs | `admin.console` | none |
+| `adminListBlockedIps` (query) | `{ all?: boolean }` | `BlockedIpRow[]`, live first | `admin.console` | none |
+| `adminBlockIp` | `{ cidr; until?; reason; requestId? }` | `{ id; auditId }` | `admin.ops` | `admin.ip.block` |
+| `adminUnblockIp` | `{ id; reason }` | `Changed` | `admin.ops` | `admin.ip.unblock` |
+| `adminLockUser` | `{ userId; until?; reason }` (default 24 hours) | `Changed` | `admin.security` | `admin.user.lock` |
+| `adminUnlockUser` | `{ userId; reason }` | `Changed` | `admin.security` | `admin.user.unlock` |
+| `adminFlaggedStudyChats` (query) | `{ workspaceId?; from?; to?; cursor?; limit? }` | `Page<FlaggedStudyChatRow>` | `admin.console` | none |
+| `adminViewStudyChat` (query) | `{ chatId; reason }` | `{ auditId; chat }` | `admin.security` | `admin.study_chat.view` |
+
+```ts
+type ActiveAnnouncement = { id: string; kind: "INFO" | "WARNING" | "MAINTENANCE"; title: string; body: string; linkUrl: string | null; dismissible: boolean; endsAt: string };
+// Announcement fields for create and update (update replaces them all):
+//   kind; title (≤120); body (plain text, ≤1000); linkUrl? (https, or a path starting with "/");
+//   startsAt; endsAt (after startsAt, at most a year later); dismissible? (default true; always false for MAINTENANCE);
+//   personas?: ("learner" | "guardian" | "staff" | "admin")[]; workspaceIds?; branchIds?; tierKeys?: ("CORE" | "PLUS" | "PRO")[]
+type AnnouncementRow = ActiveAnnouncement-like fields & {
+  startsAt: string; status: "scheduled" | "live" | "ended" | "archived";
+  personas: string[]; workspaceIds: string[]; branchIds: string[]; tierKeys: string[];
+  createdBy: { id; name } | null; createdAt: string; updatedAt: string; archivedAt: string | null;
+  dismissals: number; reach: number; // people, approximate
+};
+type AuthEventRow = { id; at; kind: "SIGN_IN_FAILED" | "SIGN_IN_OK" | "SIGN_UP" | "LOCKED" | "UNLOCKED" | "BLOCKED_IP"; user: { id; name; email } | null; ip: string | null; userAgent: string | null };
+type BlockedIpRow = { id; cidr; reason; expiresAt: string | null; createdBy: { id; name } | null; createdAt; removedAt: string | null; active: boolean };
+type FlaggedStudyChatRow = { id; chatId; workspace: { id; name }; course: { id; name }; student: { id; name }; flaggedAt; concern: string | null; excerpt: string; riskAlertId: string | null };
+// adminViewStudyChat().chat: { id; title; flaggedAt; createdAt; workspace; course; student; messages: Array<{ id; role: "USER" | "ASSISTANT"; content; concern; outOfScope; at }> }
+```
+
+**Announcements.**
+- Targets combine with AND. Within one target any match counts. An empty target matches everyone.
+- A learner or guardian matches a branch or plan through the courses they (or their children) are enrolled in. Staff match through their workspace.
+- Reach is approximate: branch targets count the whole workspace, and `admin` counts only when no workspace, branch or plan target is set.
+- An archived announcement can't be edited. Archiving takes it down at once.
+
+**Sign-in abuse.**
+- Every sign-in, sign-up and callback path refuses a blocked IP with "Too many attempts. Try again later." and logs a `BLOCKED_IP` event. Blocks apply within a minute on every server; at once on the one that made the change.
+- `/0` ranges are refused. `until` must be in the future.
+- Email and username sign-in refuse a locked account with the same message. The automatic lock is 10 failures for one identifier in 15 minutes, for 30 minutes. A lock also stops a new session from any other method.
+- An admin lock signs the account out everywhere. Locking yourself is refused, and locking another Nexa admin needs `admin.override`.
+- Events keep a keyed hash of what was typed, never the email or username itself. The housekeeping job clears IPs and user agents after 30 days.
+- Impersonation sessions write no `SIGN_IN_OK` event.
+
 ### 8.11 AI usage and cost
 
 This reads the metering that already exists: `AiAssistRun` (feature, model, tokens, `costMicroUsd`, credits) and `UsageRecord` for AI marking (`providerCostMilliCents`). Costs are shown in USD as metered, and in ZAR using `BillingConfig.usdZarRate`, a new column with an admin-set rate.
@@ -1203,3 +1260,7 @@ model SupportCannedReply {
   - `BillingConfig.usdZarRate`;
   - `AdminSettings.dailyPlatformAlertUsd` and `aiAlertSentOn`;
   - `FeatureFlag` and `FeatureFlagWorkspace`.
+- **Draft 2.4 (2026-12-05).** Batch 5 as built (8.10a). Migration `52_admin_safety` adds:
+  - `User.lockedUntil`;
+  - `AuthEvent` and `BlockedIp`;
+  - `Announcement` and `AnnouncementDismissal`.

@@ -32,6 +32,8 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/a
 import { nextCookies } from "better-auth/next-js";
 import { twoFactor, username } from "better-auth/plugins";
 
+import { ipFromHeaders, isLocked, TOO_MANY } from "@/features/auth/abuse-core";
+import { isIpBlocked, onSignInFailed, recordAuthEvent, userForIdentifier } from "@/features/auth/abuse";
 import { looksLikeCode, normaliseCode } from "@/features/auth/codes";
 import { prisma } from "@/lib/db";
 import { enqueueEmail, sealForQueue, sendQueuedNow } from "@/lib/email/queue";
@@ -78,6 +80,15 @@ async function stampEmailVerified(user: { id: string; emailVerified?: boolean | 
 }
 
 /** Better Auth paths refused during impersonation. */
+/** Sign-in and sign-up paths a blocked IP is refused on (contracts/admin.md 8.10). */
+const SIGN_PATHS = ["/sign-in/", "/sign-up/", "/callback/"];
+/** Password sign-ins: failures count towards the automatic lockout. */
+const LOCKABLE = ["/sign-in/email", "/sign-in/username"];
+
+type HookCtx = { headers?: Headers; request?: Request | { headers?: Headers } } | null | undefined;
+const reqHeaders = (ctx: HookCtx): Headers | undefined => ctx?.headers ?? (ctx?.request?.headers as Headers | undefined);
+const who = (ctx: HookCtx) => ({ ip: ipFromHeaders(reqHeaders(ctx)), userAgent: reqHeaders(ctx)?.get("user-agent") ?? null });
+
 const IMPERSONATION_BLOCKED = ["/change-password", "/set-password", "/change-email", "/update-user", "/delete-user", "/two-factor", "/revoke-sessions", "/revoke-other-sessions", "/link-social", "/unlink-account"];
 
 export const betterAuthInstance = betterAuth({
@@ -106,12 +117,15 @@ export const betterAuthInstance = betterAuth({
     session: {
       create: {
         // Activity log, as NextAuth's sign-in event did.
-        after: async (session) => {
+        after: async (session, ctx) => {
           await prisma.activityLog.create({ data: { userId: session.userId, action: "LOGIN" } }).catch(() => undefined);
+          if (!(session as { impersonatedBy?: string | null }).impersonatedBy) await recordAuthEvent({ kind: "SIGN_IN_OK", userId: session.userId, ...who(ctx) });
         },
         // A sign-in code from a tutor stops working after 14 days unless the user chose a password.
         before: async (session) => {
-          const u = await prisma.user.findUnique({ where: { id: session.userId }, select: { mustChangePassword: true, initialCodeExpiresAt: true, deletionRequestedAt: true, deletedAt: true, suspendedAt: true, suspendedUntil: true } });
+          const u = await prisma.user.findUnique({ where: { id: session.userId }, select: { mustChangePassword: true, initialCodeExpiresAt: true, deletionRequestedAt: true, deletedAt: true, suspendedAt: true, suspendedUntil: true, lockedUntil: true } });
+          // Locked after too many failed sign-ins, or by a Nexa admin (contracts/admin.md 8.10). Covers every sign-in method.
+          if (isLocked(u?.lockedUntil)) throw new APIError("TOO_MANY_REQUESTS", { message: TOO_MANY });
           // Paused by Nexa (contracts/admin.md 3.3). An impersonation session is made directly, not through here.
           if (u?.suspendedAt && (!u.suspendedUntil || u.suspendedUntil > new Date())) {
             throw new APIError("FORBIDDEN", { message: "This account is paused. Contact support." });
@@ -131,7 +145,10 @@ export const betterAuthInstance = betterAuth({
         before: async (user) => ({
           data: { ...user, role: "STUDENT", roleUnconfirmed: true, ...(verificationWaived(user.email) ? { emailVerified: true } : {}) },
         }),
-        after: async (user) => stampEmailVerified(user),
+        after: async (user, ctx) => {
+          await stampEmailVerified(user);
+          await recordAuthEvent({ kind: "SIGN_UP", userId: user.id, ...who(ctx) });
+        },
       },
       update: { after: async (user) => stampEmailVerified(user) },
     },
@@ -180,11 +197,32 @@ export const betterAuthInstance = betterAuth({
   hooks: {
     // While a Nexa admin views as someone, their password, email, two-factor and account can't change (contracts/admin.md 3.6).
     before: createAuthMiddleware(async (ctx) => {
+      // A blocked IP, or a locked account, is refused before the password is checked (contracts/admin.md 8.10).
+      if (SIGN_PATHS.some((p) => ctx.path.startsWith(p))) {
+        const { ip, userAgent } = who(ctx);
+        if (await isIpBlocked(ip)) {
+          await recordAuthEvent({ kind: "BLOCKED_IP", ip, userAgent });
+          throw new APIError("TOO_MANY_REQUESTS", { message: TOO_MANY });
+        }
+        if (LOCKABLE.includes(ctx.path)) {
+          const b = (ctx.body ?? {}) as { email?: string; username?: string };
+          const u = await userForIdentifier(b.email ?? b.username);
+          if (u && isLocked(u.lockedUntil)) throw new APIError("TOO_MANY_REQUESTS", { message: TOO_MANY });
+        }
+      }
       if (!IMPERSONATION_BLOCKED.some((p) => ctx.path === p || ctx.path.startsWith(`${p}/`))) return;
       const s = await getSessionFromCtx(ctx).catch(() => null);
       if ((s?.session as { impersonatedBy?: string | null } | undefined)?.impersonatedBy) {
         throw new APIError("FORBIDDEN", { message: "Not while viewing as someone else." });
       }
+    }),
+    // A wrong password counts towards the lockout; other refusals (unverified email, our own) don't.
+    after: createAuthMiddleware(async (ctx) => {
+      if (!LOCKABLE.includes(ctx.path)) return;
+      const r = ctx.context.returned;
+      if (!(r instanceof Error) || (r as { statusCode?: number }).statusCode !== 401) return;
+      const b = (ctx.body ?? {}) as { email?: string; username?: string };
+      await onSignInFailed({ identifier: b.email ?? b.username ?? null, ...who(ctx) });
     }),
   },
   rateLimit: {
