@@ -55,7 +55,7 @@ Prices live in the database (`Tier` rows, [a/design/03-billing.md](../a/design/0
 | `ai-marking` | AI-suggested marks for written answers; the tutor approves every mark | `PRO` | answers above 30 per active student per period, pooled per course, billed at cost ÷ 0.8 | v1 |
 | `at-risk-alerts` | At-risk alerts (falling or low marks, missed work, absences) that staff share with parents and students | `PRO` | no | v1 |
 | `study-assistant` | Course study assistant for students: answers only from the course's lessons, chats visible to tutors, 25 questions a day | `PRO` | AI credits | v1 |
-| `leaderboards` | Course leaderboards (everyone enrolled appears) | `PRO` | no | later |
+| `leaderboards` | Course leaderboards (everyone enrolled appears) | `PRO` | no | v1 |
 | `api-access` | Workspace API keys and outgoing webhooks | `PRO` | requests above a quota | later |
 | `automarker` | Coding automarker | `PRO` | runs | parked |
 | `judge-mode` | Contests and rankings for code | `PRO` | no | parked |
@@ -154,6 +154,7 @@ if (!(await hasService(viewer, courseId, "ai-marking"))) {
 
 | Date | Change |
 | --- | --- |
+| 2026-12-05 | Draft 1.9. `leaderboards` moves from later to v1 (owner, 5 Dec; B built it in migration 46). No course changes tier: none had it switched on |
 | 2026-11-24 | Draft 1.8. New `PRO` service `study-assistant`; migration 41 switches it on where `ai-marking` is on |
 | 2026-11-23 | Draft 1.7. New `PLUS` service `ai-assist` (#216 phase 2). Migration 35 switches it on for courses already on Plus or Pro |
 | 2026-11-23 | Draft 1.6. New `PLUS` service `session-booking` (#216 phase 2). Migration 34 switches it on for courses already on Plus or Pro, so no course changes tier |
