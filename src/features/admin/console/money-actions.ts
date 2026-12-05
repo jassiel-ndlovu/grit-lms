@@ -240,7 +240,7 @@ export const adminReissuePlatformInvoice = destructiveClient
               number, workspaceId: old.workspaceId, opensPeriodStart: old.opensPeriodStart, closesPeriodId: old.closesPeriodId, status: old.status === "DRAFT" ? "DRAFT" : "OPEN",
               subtotalCents: old.subtotalCents, discountCents: old.discountCents, creditCents: old.creditCents, vatRateBps: old.vatRateBps, vatCents: old.vatCents, totalCents: old.totalCents,
               issuedAt: now, dueAt: p.dueAt ? new Date(p.dueAt) : old.dueAt, nextAttemptAt: consoleMade ? null : old.nextAttemptAt,
-              lines: { create: old.lines.map(({ id: _id, invoiceId: _inv, ...l }) => l) },
+              lines: { create: old.lines.map((l) => { const { id: _drop, invoiceId: _drop2, ...rest } = l; void _drop; void _drop2; return rest; }) },
             },
             select: { id: true },
           });
