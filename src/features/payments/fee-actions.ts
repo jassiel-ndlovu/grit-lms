@@ -18,6 +18,7 @@ import { prisma } from "@/lib/db";
 
 import { createFeeDiscountCode as createFeeDiscountCodeFor, deactivateFeeDiscountCode as deactivateFeeDiscountCodeFor } from "./fee-discounts";
 import * as fees from "./fees";
+import { refuseWhileImpersonating } from "@/features/admin/console/impersonation";
 
 async function staff(permission?: Parameters<typeof can>[1]) {
   assertBillingEnabled();
@@ -95,6 +96,7 @@ export const connectPayoutAccount = viewerActionClient
     idNumber: z.string().max(20).optional(),
   }))
   .action(async ({ parsedInput }) => {
+    await refuseWhileImpersonating();
     const { viewer, workspaceId } = await staff();
     const { payoutMode } = await fees.payoutSettingsFor(workspaceId);
     let membershipId: string | null = null;

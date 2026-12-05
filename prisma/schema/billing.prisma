@@ -460,6 +460,8 @@ model PlatformInvoice {
   id               String                @id @default(cuid())
   /// NX-2027-000123
   number           String                @unique
+  /// Made in the admin console (contracts/admin.md 4.2): paying it opens no billing period.
+  consoleMade      Boolean               @default(false)
   workspaceId      String
   opensPeriodStart DateTime
   /// The period billed in arrears, if any.
@@ -549,6 +551,9 @@ model DiscountCode {
   durationPeriods   Int?
   active            Boolean       @default(true)
   createdByUserId   String
+  /// Admin console (contracts/admin.md 4.1): only these workspaces may redeem (empty: any), and at most this many times each.
+  workspaceIds      String[]      @default([])
+  maxPerWorkspace   Int?
   createdAt         DateTime      @default(now())
 
   redemptions Redemption[]
@@ -624,6 +629,10 @@ model PayoutAccount {
   status             PayoutAccountStatus @default(PENDING)
   verifiedAt         DateTime?
   createdByUserId    String
+  /// Admin console (contracts/admin.md 4.5): card checkout refuses this payee while held. Lifts after holdUntil.
+  holdAt             DateTime?
+  holdUntil          DateTime?
+  holdReason         String?             @db.VarChar(500)
   createdAt          DateTime            @default(now())
 
   workspace   Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Restrict)

@@ -17,16 +17,26 @@ import type { Role } from "@/features/shared/enums";
 export type Session = {
   user: { id: string; name: string; email: string; role: Role };
   expires: string;
+  /** Set while a Nexa admin views as this user (contracts/admin.md 3.6): the admin's user id and when it started. */
+  impersonation?: { byUserId: string; startedAt: string } | null;
 };
+
+/** Hard limit on an impersonation session, from its start (admin console core: IMPERSONATION_MAX_MINUTES plus a minute). */
+const IMPERSONATION_HARD_MS = 61 * 60 * 1000;
 
 /** The current session, or null when signed out. Cached per request. */
 export const auth = cache(async (): Promise<Session | null> => {
   const s = await betterAuthInstance.api.getSession({ headers: await headers() });
   if (!s) return null;
   const u = s.user as typeof s.user & { role?: string | null };
+  const by = (s.session as { impersonatedBy?: string | null }).impersonatedBy ?? null;
+  const startedAt = new Date(s.session.createdAt);
+  // Belt and braces: an impersonation session never outlives its hard limit, whatever its expiry says.
+  if (by && Date.now() - startedAt.getTime() > IMPERSONATION_HARD_MS) return null;
   return {
     user: { id: u.id, name: u.name, email: u.email, role: (u.role ?? "STUDENT") as Role },
     expires: new Date(s.session.expiresAt).toISOString(),
+    impersonation: by ? { byUserId: by, startedAt: startedAt.toISOString() } : null,
   };
 });
 

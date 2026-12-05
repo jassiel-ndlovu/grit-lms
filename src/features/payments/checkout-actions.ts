@@ -17,6 +17,7 @@ import { can } from "@/lib/viewer-core";
 
 import { checkoutStatusFor, previewCheckoutFor, startCheckoutFor, type Payer } from "./checkout";
 import { settlePayment } from "./settle";
+import { refuseWhileImpersonating } from "@/features/admin/console/impersonation";
 
 function payerOf(viewer: Viewer): Payer {
   const childUserIds = viewer.children.map((c) => c.userId);
@@ -39,6 +40,7 @@ export const startCheckout = viewerActionClient
     returnPath: z.string().max(512).default("/dashboard/fees/return"),
   }))
   .action(async ({ parsedInput }) => {
+    await refuseWhileImpersonating();
     assertBillingEnabled();
     const viewer = await requireViewer();
     const path = safeReturnPath(parsedInput.returnPath);

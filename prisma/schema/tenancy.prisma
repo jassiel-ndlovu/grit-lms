@@ -152,6 +152,10 @@ model Workspace {
   /// Where families' questions go instead of Nexa support, when white-labelled.
   supportEmail        String?               @db.VarChar(254)
   studyChats          StudyChat[]
+  /// Admin console (contracts/admin.md 3.3): read-only for everyone, no checkout, API or renewals. billingState is kept.
+  suspendedAt         DateTime?
+  suspendReason       String?               @db.VarChar(500)
+  suspendedById       String?
 }
 
 /// Organisations only. A solo practice has no teams.

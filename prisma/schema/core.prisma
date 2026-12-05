@@ -54,6 +54,11 @@ model User {
   deletionCancelTokenHash String?    @unique
   /// Set when the account was anonymised.
   deletedAt               DateTime?
+  /// Admin console (contracts/admin.md 3.3): a paused account can't sign in. Lifts by itself after suspendedUntil.
+  suspendedAt             DateTime?
+  suspendedUntil          DateTime?
+  suspendReason           String?    @db.VarChar(500)
+  suspendedById           String?
   /// The workspace whose staff made this account (a tutor-created student or parent). Only that workspace's staff may reset its password, issue sign-in codes or delete it. Null for accounts people made themselves: nobody else manages those.
   managedByWorkspaceId    String?
   managedByWorkspace      Workspace? @relation("ManagedUsers", fields: [managedByWorkspaceId], references: [id], onDelete: SetNull)

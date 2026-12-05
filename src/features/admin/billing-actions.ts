@@ -12,6 +12,9 @@ import { z } from "zod";
 import { can } from "@/lib/viewer-core";
 import { ViewerError } from "@/lib/viewer";
 import { adminActionClient } from "@/lib/safe-action";
+import { prisma } from "@/lib/db";
+
+import { assertConfirm } from "./console/core";
 
 import * as o from "./billing-overrides";
 
@@ -50,8 +53,15 @@ export const adminIssueCreditNote = adminActionClient
   .action(async ({ parsedInput, ctx }) => done(await o.issueCreditNote(actor(ctx as Ctx), parsedInput)));
 
 export const adminVoidPlatformInvoice = adminActionClient
-  .schema(z.object({ invoiceId: id, note }))
-  .action(async ({ parsedInput, ctx }) => done(await o.voidPlatformInvoice(actor(ctx as Ctx), parsedInput)));
+  .schema(z.object({ invoiceId: id, note, confirm: z.string().max(120).optional() }))
+  .action(async ({ parsedInput, ctx }) => {
+    const a = actor(ctx as Ctx);
+    if (parsedInput.confirm !== undefined) {
+      const inv = await prisma.platformInvoice.findUnique({ where: { id: parsedInput.invoiceId }, select: { number: true } });
+      assertConfirm(parsedInput.confirm, inv?.number ?? "");
+    }
+    return done(await o.voidPlatformInvoice(a, parsedInput));
+  });
 
 export const adminMarkPaidOffsite = adminActionClient
   .schema(z.object({
@@ -65,12 +75,26 @@ export const adminMarkPaidOffsite = adminActionClient
   .action(async ({ parsedInput, ctx }) => done(await o.markPaidOffsite(actor(ctx as Ctx), parsedInput)));
 
 export const adminRefundPayment = adminActionClient
-  .schema(z.object({ paymentId: id, amountCents: z.number().int().positive().optional(), reason: note }))
-  .action(async ({ parsedInput, ctx }) => done(await o.refundPayment(actor(ctx as Ctx), parsedInput)));
+  .schema(z.object({ paymentId: id, amountCents: z.number().int().positive().optional(), reason: note, confirm: z.string().max(120).optional() }))
+  .action(async ({ parsedInput, ctx }) => {
+    const a = actor(ctx as Ctx);
+    if (parsedInput.confirm !== undefined) {
+      const p = await prisma.payment.findUnique({ where: { id: parsedInput.paymentId }, select: { reference: true } });
+      assertConfirm(parsedInput.confirm, p?.reference ?? "");
+    }
+    return done(await o.refundPayment(a, parsedInput));
+  });
 
 export const adminRefundFeeInvoice = adminActionClient
-  .schema(z.object({ invoiceId: id, amountCents: z.number().int().positive().optional(), reason: note }))
-  .action(async ({ parsedInput, ctx }) => done(await o.refundFeeInvoice(actor(ctx as Ctx), parsedInput)));
+  .schema(z.object({ invoiceId: id, amountCents: z.number().int().positive().optional(), reason: note, confirm: z.string().max(120).optional() }))
+  .action(async ({ parsedInput, ctx }) => {
+    const a = actor(ctx as Ctx);
+    if (parsedInput.confirm !== undefined) {
+      const inv = await prisma.invoice.findUnique({ where: { id: parsedInput.invoiceId }, select: { number: true } });
+      assertConfirm(parsedInput.confirm, inv?.number ?? "");
+    }
+    return done(await o.refundFeeInvoice(a, parsedInput));
+  });
 
 export const adminWaiveRecovery = adminActionClient
   .schema(z.object({ recoveryId: id, note }))
@@ -98,6 +122,8 @@ export const adminCreateDiscountCode = adminActionClient
     endsAt: isoDate.nullable().optional(),
     maxRedemptions: z.number().int().positive().nullable().optional(),
     durationPeriods: z.number().int().positive().nullable().optional(),
+    workspaceIds: z.array(id).max(500).optional(),
+    maxPerWorkspace: z.number().int().positive().nullable().optional(),
   }))
   .action(async ({ parsedInput, ctx }) => done(await o.createDiscountCode(actor(ctx as Ctx), parsedInput)));
 
