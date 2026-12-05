@@ -12,7 +12,8 @@ import "server-only";
 import { canSpend, spendCredits } from "@/features/ai-credits/credits";
 import { creditsForCost } from "@/features/ai-credits/credits-math";
 import { costMicroUsd } from "@/features/ai-marking/rules";
-import { isBillingEnabled } from "@/features/billing/errors";
+import { assertAiRoom } from "@/features/billing/caps";
+import { BillingError, isBillingEnabled } from "@/features/billing/errors";
 import { derivedTier } from "@/features/billing/pricing";
 import { hasService } from "@/features/billing/services";
 import { CURRICULUM_LABEL, subjectTitle, topicsFor } from "@/features/courses/lib/curriculum";
@@ -54,6 +55,12 @@ export async function gate(viewer: Viewer, courseId: string, feature: AssistFeat
   const a = allowance(await courseTier(courseId), feature, await usedThisMonth(course.workspaceId, feature, now));
   const no = refusal(a, feature);
   if (no) throw new UserError(no);
+  try {
+    await assertAiRoom(prisma, course.workspaceId, ["AI_SPEND_CENTS"], now);
+  } catch (e) {
+    if (e instanceof BillingError) throw new UserError(e.message);
+    throw e;
+  }
   if (isBillingEnabled()) {
     const ok = await canSpend(course.workspaceId, viewer.user.id, ESTIMATE_CREDITS[feature], now);
     if (!ok.ok) throw new UserError(ok.message);

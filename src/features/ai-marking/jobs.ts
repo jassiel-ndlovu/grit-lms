@@ -23,6 +23,7 @@ import { prisma } from "@/lib/db";
 import { AnthropicMarker, PROMPT_VERSION, type Marker } from "./marker";
 import { canSpend, spendCredits } from "@/features/ai-credits/credits";
 import { creditsForCost } from "@/features/ai-credits/credits-math";
+import { capBlock } from "@/features/billing/caps";
 import { costMicroUsd, injectionSignals, postCheck, readableFiles, rubricFor, scrubIdentifiers, shouldEscalate, type CheckedResult } from "./rules";
 
 /** Written answers, and file uploads (photos or PDFs of handwritten work, #216 phase 3). */
@@ -75,14 +76,10 @@ export async function queueAiMarkingFor(input: { testId: string; questionIds?: s
 }
 
 /** Whether the workspace has used up its AI marks for the current period (a hard-stop cap). */
+/** AI marks and AI spend both count (contracts/admin.md 8.3); which cap applies is billing/cap-rules.ts. */
 async function aiCapReached(workspaceId: string | null, now: Date): Promise<boolean> {
   if (!workspaceId) return false;
-  const cap = await prisma.usageCap.findFirst({ where: { workspaceId, meter: "AI_MARKS", hardStop: true }, orderBy: { limitQuantity: "asc" } });
-  if (!cap) return false;
-  const period = await prisma.billingPeriod.findFirst({ where: { workspaceId, start: { lte: now }, end: { gt: now } }, select: { start: true } });
-  const from = period?.start ?? new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-  const used = await prisma.usageRecord.aggregate({ where: { workspaceId, meter: "AI_MARKS", day: { gte: from } }, _sum: { quantity: true } });
-  return (used._sum.quantity ?? 0) >= cap.limitQuantity;
+  return (await capBlock(prisma, workspaceId, "AI_MARKS", { now })) !== null || (await capBlock(prisma, workspaceId, "AI_SPEND_CENTS", { now })) !== null;
 }
 
 async function recordUsage(workspaceId: string | null, courseId: string, microUsd: number, now: Date) {

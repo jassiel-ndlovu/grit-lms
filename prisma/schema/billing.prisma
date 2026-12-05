@@ -49,6 +49,8 @@ enum Meter {
   LIVE_ROOM_MINUTES
   STORAGE_MB
   API_REQUESTS
+  /// The ZAR cost of AI use this period, in cents (contracts/admin.md 8.3).
+  AI_SPEND_CENTS
 }
 
 enum PaymentProviderId {
@@ -277,6 +279,8 @@ model BillingConfig {
   trialDays                       Int       @default(14)
   periodDays                      Int       @default(30)
   retentionMonthsAfterLastPayment Int       @default(2)
+  /// The rate the admin console uses to show AI cost in rand (contracts/admin.md 8.11).
+  usdZarRate                      Float     @default(18.5)
   /// The supplier on a tax invoice (contracts/admin.md 8.8).
   legalName                       String?   @db.VarChar(200)
   address                         String?   @db.VarChar(500)
@@ -454,6 +458,8 @@ model UsageCap {
   source              UsageCapSource
   notifiedPeriodStart DateTime?
   notifiedLevel       Int            @default(0)
+  /// ADMIN caps only: the override lapses after this (contracts/admin.md 8.3).
+  until               DateTime?
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
@@ -1106,5 +1112,36 @@ model RevenueSnapshot {
   takenAt     DateTime @default(now())
 
   @@id([month, workspaceId])
+  @@index([workspaceId])
+}
+
+/**
+ * -------------------------------------------------------------------------
+ * Feature flags (contracts/admin.md 8.4). hasService reads them first.
+ * -------------------------------------------------------------------------
+ */
+
+model FeatureFlag {
+  /// A service key, or another flag name.
+  key         String   @id
+  /// The global kill switch.
+  killed      Boolean  @default(false)
+  /// Share of workspaces it is on for, 0 to 10000.
+  rolloutBps  Int      @default(10000)
+  note        String?  @db.VarChar(500)
+  updatedById String
+  updatedAt   DateTime @updatedAt
+}
+
+/// One workspace forced on or off, whatever the rollout.
+model FeatureFlagWorkspace {
+  key         String
+  workspaceId String
+  enabled     Boolean
+  reason      String   @db.VarChar(500)
+  updatedById String
+  updatedAt   DateTime @updatedAt
+
+  @@id([key, workspaceId])
   @@index([workspaceId])
 }

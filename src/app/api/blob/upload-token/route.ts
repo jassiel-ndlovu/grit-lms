@@ -21,6 +21,7 @@
 import { NextResponse } from "next/server";
 import type { HandleUploadBody } from "@vercel/blob/client";
 
+import { capBlock } from "@/features/billing/caps";
 import { auth } from "@/lib/auth";
 import { staffFor } from "@/features/courses/lib/tenancy-where";
 import { prisma } from "@/lib/db";
@@ -80,6 +81,12 @@ export async function POST(request: Request): Promise<NextResponse> {
           throw new Error("Cannot upload to another user's folder");
         }
 
+        // A hard-stop storage limit (contracts/admin.md 8.3).
+        const workspaceId = await uploadWorkspace(pathname);
+        if (workspaceId && (await capBlock(prisma, workspaceId, "STORAGE_MB"))) {
+          throw new Error("This workspace is out of storage");
+        }
+
         return {
           tokenPayload: JSON.stringify({
             kind: payload.kind,
@@ -94,6 +101,17 @@ export async function POST(request: Request): Promise<NextResponse> {
     const message = e instanceof Error ? e.message : "Upload denied";
     return NextResponse.json({ error: message }, { status: 400 });
   }
+}
+
+/** The workspace an upload belongs to, from its path; null for personal folders and unsaved drafts. */
+async function uploadWorkspace(pathname: string): Promise<string | null> {
+  const [root, id] = pathname.split("/");
+  if (!id) return null;
+  if (root === "workspaces") return id;
+  if (root === "courses") return (await prisma.course.findUnique({ where: { id }, select: { workspaceId: true } }))?.workspaceId ?? null;
+  if (root === "tests") return (await prisma.test.findUnique({ where: { id }, select: { course: { select: { workspaceId: true } } } }))?.course?.workspaceId ?? null;
+  if (root === "submissions") return (await prisma.submission.findUnique({ where: { id }, select: { course: { select: { workspaceId: true } } } }))?.course?.workspaceId ?? null;
+  return null;
 }
 
 function assertRoleAllowsKind(role: string, kind: ClientPayload["kind"]): void {

@@ -9,6 +9,7 @@ import "server-only";
 import type { Prisma } from "@/generated/prisma";
 import { prisma } from "@/lib/db";
 
+import { jhbMonth, periodIsClosed } from "./books-core";
 import { iso, requireAdmin } from "./client";
 import { AdminError, DAY_MS, decodeCursor, lastMonths, mrrSeries, pageLimit, pageOf, reconcileProblems, refundableCents } from "./core";
 
@@ -116,7 +117,7 @@ export type PlatformInvoiceSearch = {
 };
 
 const PI_SELECT = {
-  id: true, number: true, status: true, subtotalCents: true, discountCents: true, creditCents: true, vatCents: true, totalCents: true,
+  id: true, number: true, consoleMade: true, status: true, subtotalCents: true, discountCents: true, creditCents: true, vatCents: true, totalCents: true,
   issuedAt: true, dueAt: true, paidAt: true, paidVia: true, dunningStage: true, attemptCount: true, nextAttemptAt: true,
   workspace: { select: { id: true, name: true, billingState: true } },
   payments: { where: { status: { in: ["SUCCEEDED", "PARTIALLY_REFUNDED"] } }, select: { amountCents: true } },
@@ -126,7 +127,7 @@ const PI_SELECT = {
 function toPlatformInvoiceRow(i: Prisma.PlatformInvoiceGetPayload<{ select: typeof PI_SELECT }>) {
   const paidCents = i.payments.reduce((s, p) => s + p.amountCents, 0) + i.offsitePayments.reduce((s, p) => s + p.amountCents, 0);
   return {
-    id: i.id, number: i.number, workspace: { id: i.workspace.id, name: i.workspace.name }, status: i.status,
+    id: i.id, number: i.number, consoleMade: i.consoleMade, workspace: { id: i.workspace.id, name: i.workspace.name }, status: i.status,
     subtotalCents: i.subtotalCents, discountCents: i.discountCents, creditCents: i.creditCents, vatCents: i.vatCents, totalCents: i.totalCents,
     paidCents, balanceCents: i.status === "VOID" ? 0 : Math.max(0, i.totalCents - paidCents),
     issuedAt: i.issuedAt.toISOString(), dueAt: i.dueAt.toISOString(), paidAt: iso(i.paidAt), paidVia: i.paidVia,
@@ -156,6 +157,44 @@ export async function listPlatformInvoicesFor(s: PlatformInvoiceSearch, o: Opts 
 export async function adminListPlatformInvoices(input: PlatformInvoiceSearch = {}) {
   await requireAdmin();
   return listPlatformInvoicesFor(input);
+}
+
+/**
+ * One platform invoice for the console's edit, void and refund dialogs,
+ * DRAFT included. `creditNotes` are those applied to it plus the
+ * workspace's open ones (which can still be voided); `appliedHere` tells
+ * them apart.
+ */
+export async function adminGetPlatformInvoiceDetail(input: { id: string }) {
+  await requireAdmin();
+  const i = await prisma.platformInvoice.findUnique({ where: { id: input.id }, select: PI_SELECT });
+  if (!i) throw new AdminError("NOT_FOUND", "No such invoice");
+  const [lines, offsite, notes, payments, period] = await Promise.all([
+    prisma.platformInvoiceLine.findMany({ where: { invoiceId: i.id }, orderBy: { id: "asc" }, select: { id: true, kind: true, description: true, quantity: true, unitPriceCents: true, amountCents: true, discountCodeId: true, courseId: true, tierKey: true } }),
+    prisma.offsitePayment.findMany({ where: { platformInvoiceId: i.id }, orderBy: { createdAt: "asc" }, select: { id: true, method: true, amountCents: true, receivedOn: true, reference: true, note: true, voidedAt: true, voidReason: true, createdAt: true } }),
+    prisma.creditNote.findMany({ where: { OR: [{ appliedToInvoiceId: i.id }, { workspaceId: i.workspace.id, status: "OPEN" }] }, orderBy: { createdAt: "desc" }, select: { id: true, amountCents: true, status: true, reason: true, appliedToInvoiceId: true, createdAt: true } }),
+    prisma.payment.findMany({
+      where: { platformInvoiceId: i.id }, orderBy: { createdAt: "asc" },
+      select: { id: true, reference: true, status: true, amountCents: true, createdAt: true, paidAt: true, refunds: { select: { id: true, amountCents: true, status: true, createdAt: true } } },
+    }),
+    prisma.accountingPeriod.findUnique({ where: { month: jhbMonth(i.issuedAt) }, select: { closedAt: true, reopenedAt: true } }),
+  ]);
+  return {
+    ...toPlatformInvoiceRow(i),
+    periodClosed: periodIsClosed(period),
+    discountCodeId: lines.find((l) => l.kind === "DISCOUNT")?.discountCodeId ?? null,
+    lines,
+    offsitePayments: offsite.map((o) => ({ ...o, receivedOn: o.receivedOn.toISOString().slice(0, 10), voidedAt: iso(o.voidedAt), createdAt: o.createdAt.toISOString() })),
+    creditNotes: notes.map((n) => ({ id: n.id, amountCents: n.amountCents, status: n.status, reason: n.reason, appliedHere: n.appliedToInvoiceId === i.id, createdAt: n.createdAt.toISOString() })),
+    payments: payments.map((p) => {
+      const refunded = p.refunds.filter((r) => r.status !== "FAILED").reduce((n, r) => n + r.amountCents, 0);
+      return {
+        id: p.id, reference: p.reference, status: p.status, amountCents: p.amountCents, at: (p.paidAt ?? p.createdAt).toISOString(),
+        refundableCents: p.status === "SUCCEEDED" || p.status === "PARTIALLY_REFUNDED" ? p.amountCents - refunded : 0,
+        refunds: p.refunds.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })),
+      };
+    }),
+  };
 }
 
 /** Dunning: open and past-due platform invoices by stage, oldest due first. */

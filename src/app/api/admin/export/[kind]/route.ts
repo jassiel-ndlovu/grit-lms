@@ -9,6 +9,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { queryAuditFor, searchUsersFor, searchWorkspacesFor } from "@/features/admin/console/account-queries";
 import { agingFor, listReconciliationItemsFor, revenueFor } from "@/features/admin/console/books-queries";
 import { audit, requireAdmin } from "@/features/admin/console/client";
+import { aiUsageFor } from "@/features/admin/console/usage-queries";
 import { AdminError, CSV_MAX_ROWS, toCsv } from "@/features/admin/console/core";
 import {
   collectionsFor, dunningQueueFor, failedPaymentsFor, listFeeInvoicesFor, listPaymentsFor, listPlatformInvoicesFor, listProviderEventsFor, listRedemptionsFor,
@@ -47,6 +48,7 @@ const EXPORTS: Record<string, (f: Filters) => Promise<unknown>> = {
   "reconciliation-items": (f) => listReconciliationItemsFor(f, max),
   revenue: (f) => revenueFor({ months: Number(f.months) || 12 }),
   aging: (f) => agingFor({ kind: f.kind, asOf: f.asOf }).then((r) => r.rows),
+  "ai-usage": (f) => aiUsageFor({ from: f.from, to: f.to, groupBy: f.groupBy, workspaceId: f.workspaceId }),
 };
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
