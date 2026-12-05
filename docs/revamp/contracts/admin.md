@@ -1278,7 +1278,7 @@ type SupportMetricRow = { key; label; queries; medianFirstReplyMinutes: number |
 type CannedReplyRow = { id; title; body; topic: SupportTopic | null; createdBy: Person; updatedAt };
 ```
 
-`adminGetAccount` and `adminGetWorkspace` gain `legalHolds: Array<{ id; reason; createdAt }>`, the active ones. `adminPlatformKpis` gains `dataRequestsDueSoon` (open, due within 7 days) and `dataRequestsOverdue`.
+`adminGetAccount` and `adminGetWorkspace` gain `legalHolds: Array<{ id; reason; createdAt }>`, the active ones. `adminGetAccount().user` gains `lockedUntil: string | null` (null when not locked or the lock has lapsed) and `mergedIntoUserId: string | null`. `adminPlatformKpis` gains `dataRequestsDueSoon` (open, due within 7 days) and `dataRequestsOverdue`.
 
 **Data requests.**
 - Verifying sets `IN_PROGRESS`. `VERIFYING` is in the enum but unused.

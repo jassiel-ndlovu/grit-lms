@@ -177,7 +177,7 @@ export async function getAccountFor(userId: string, now: Date = new Date()) {
   const u = await prisma.user.findUnique({
     where: { id: userId },
     select: {
-      ...ROW_SELECT, image: true, roleUnconfirmed: true, mustChangePassword: true, suspendReason: true, suspendedById: true,
+      ...ROW_SELECT, image: true, roleUnconfirmed: true, mustChangePassword: true, suspendReason: true, suspendedById: true, lockedUntil: true, mergedIntoUserId: true,
       managedByWorkspace: { select: { id: true, name: true } },
     },
   });
@@ -241,6 +241,10 @@ export async function getAccountFor(userId: string, now: Date = new Date()) {
       suspension: suspensionActive(u, now) ? { at: u.suspendedAt!.toISOString(), until: iso(u.suspendedUntil), reason: u.suspendReason ?? "", by: suspender ?? { id: u.suspendedById ?? "", name: "Unknown" } } : null,
       deletion: u.deletionRequestedAt && !u.deletedAt ? { requestedAt: u.deletionRequestedAt.toISOString(), dueAt: deletionDueAt(u.deletionRequestedAt, DELETION_GRACE_DAYS).toISOString() } : null,
       deletedAt: iso(u.deletedAt),
+      /** Sign-in is refused until then (contracts/admin.md 8.10a); null when not locked or the lock has lapsed. */
+      lockedUntil: u.lockedUntil && u.lockedUntil > now ? u.lockedUntil.toISOString() : null,
+      /** Set when this account was merged into another (8.15). */
+      mergedIntoUserId: u.mergedIntoUserId,
     },
     memberships: memberships.map((m) => ({
       id: m.id, role: m.role, status: m.status, presetRole: m.presetRole, customRole: m.customRole, branchIds: m.branchIds, joinedAt: m.joinedAt.toISOString(),
