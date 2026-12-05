@@ -15,6 +15,9 @@ import {
 } from "../src/features/admin/console/core";
 import { permissionsFor, type NexaStaffRole } from "../src/lib/viewer-core";
 import { nextInvoiceNumber } from "../src/features/payments/settlement-rules";
+import { adminCapActive, aiSpendCents, blockingCap, effectiveCaps, type CapRow } from "../src/features/billing/cap-rules";
+import { flagBucket, flagDecision } from "../src/features/billing/flags";
+import { createHash } from "node:crypto";
 import {
   addMonths, agingBucket, compareSettlementDay, dayBounds, dayValue, grossChurnBps, invoiceNumberGaps, jhbDay, jhbMonth, monthEnd, monthStart,
   mrrFromLines, nrrBps, periodCloseProblem, periodIsClosed, revenueMovements,
@@ -213,6 +216,29 @@ const found = compareSettlementDay(day5, [
 check("settlement findings", found.map((f) => `${f.kind}:${f.reference}`).sort(), [
   "AMOUNT_MISMATCH:nx-amount", "FEE_MISMATCH:nx-fee", "MISSING_LOCAL:nx-missing", "MISSING_PROVIDER:nx-gone", "STATUS_MISMATCH:nx-failed", "STATUS_MISMATCH:nx-pending",
 ]);
+
+/* Usage (8.3, 8.4, 8.11) */
+const cap = (source: CapRow["source"], limitQuantity: number, extra: Partial<CapRow> = {}): CapRow => ({ meter: "AI_MARKS", limitQuantity, hardStop: true, source, until: null, ...extra });
+const own = [cap("TUTOR", 100), cap("TRIAL", 50)];
+check("own caps apply without an admin cap", effectiveCaps(own, "AI_MARKS", t0).length, 2);
+check("lowest hard stop blocks", blockingCap(own, "AI_MARKS", t0, true)?.limitQuantity, 50);
+check("own caps don't block with billing off", blockingCap(own, "AI_MARKS", t0, false), null);
+const raised = [...own, cap("ADMIN", 500)];
+check("an admin cap overrides, even upwards", [effectiveCaps(raised, "AI_MARKS", t0).length, blockingCap(raised, "AI_MARKS", t0, true)?.limitQuantity], [1, 500]);
+check("an admin cap blocks with billing off", blockingCap(raised, "AI_MARKS", t0, false)?.source, "ADMIN");
+const lapsed = [...own, cap("ADMIN", 500, { until: at(-1) })];
+check("a lapsed admin cap gives way", [adminCapActive(lapsed[2], t0), blockingCap(lapsed, "AI_MARKS", t0, true)?.limitQuantity], [false, 50]);
+check("an alert-only admin cap stops nothing", blockingCap([...own, cap("ADMIN", 10, { hardStop: false })], "AI_MARKS", t0, true), null);
+check("other meters are separate", effectiveCaps(raised, "STORAGE_MB", t0), []);
+check("AI spend in rand cents", [aiSpendCents(1_000_000, 18.5, 0), aiSpendCents(0, 18.5, 2_500), aiSpendCents(500_000, 20, 1_000)], [1850, 3, 1001]);
+check("flag bucket is stable and in range", [flagBucket("ai-assist", "ws1") === flagBucket("ai-assist", "ws1"), flagBucket("ai-assist", "ws1") >= 0 && flagBucket("ai-assist", "ws1") < 10_000], [true, true]);
+check("flag bucket is the first 4 bytes of SHA-256", flagBucket("k", "w"), createHash("sha256").update("k:w").digest().readUInt32BE(0) % 10_000);
+check("no flag: on", flagDecision(null, null, "k", "w"), { on: true, why: "none" });
+check("killed beats an override", flagDecision({ killed: true, rolloutBps: 10_000 }, true, "k", "w"), { on: false, why: "killed" });
+check("override decides", [flagDecision({ killed: false, rolloutBps: 0 }, true, "k", "w"), flagDecision({ killed: false, rolloutBps: 10_000 }, false, "k", "w")], [{ on: true, why: "override" }, { on: false, why: "override" }]);
+check("rollout 0 and 100%", [flagDecision({ killed: false, rolloutBps: 0 }, null, "k", "w").on, flagDecision({ killed: false, rolloutBps: 10_000 }, null, "k", "w").on], [false, true]);
+const share = Array.from({ length: 2000 }, (_, i) => flagDecision({ killed: false, rolloutBps: 2_500 }, null, "k", `ws${i}`).on).filter(Boolean).length;
+check("a 25% rollout reaches about a quarter", share > 400 && share < 600, true);
 
 /* Impersonation cookie */
 const signed = signCookieValue("token123", "secret");

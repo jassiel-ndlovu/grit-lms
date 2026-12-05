@@ -1,6 +1,6 @@
 # Contract: services and tiers
 
-Owner: Agent A. Reader: Agent B. Status: **Draft 1.8, 2026-11-24.** B asks for changes in `docs/revamp/b/HANDOFF.md` or an issue labelled `needs-a`; A edits this file in its own pull request.
+Owner: Agent A. Reader: Agent B. Status: **Draft 2.0, 2026-12-05.** B asks for changes in `docs/revamp/b/HANDOFF.md` or an issue labelled `needs-a`; A edits this file in its own pull request.
 
 **Answer first.** Every feature that a tier or add-on gates has a stable kebab-case **service key**. A course's tier is the highest tier among the premium services switched on for it: Core R99, Plus R139 or Pro R179 per active student per month. B gates UI and server code with `hasService(viewer, courseId, key)`, and shows the switches with `getCourseServices()` and `setCourseService()`. Keys never change once shipped; a retired key is marked `retired`, not reused.
 
@@ -136,6 +136,9 @@ The course settings screen uses three calls defined in [billing.md](billing.md),
 8. **Flag off:** with `BILLING` unset (production until the owner switches billing on) `hasService` is true for every `v1` key and false for the rest, so gating a feature now changes nothing for today's users.
 9. **New courses start on Pro** (owner decision 2026-11-20): `setUpCourseTenancy`, which `createCourse` already calls, switches on every v1 premium service for a new course outside the legacy workspace. That covers the trial ("every Pro service on") and stays after it: a tutor who wants a cheaper plan switches services off for Core or Plus. B: the course settings and billing screens must say that Core and Plus exist and cost less. `hasService` follows the rows as before.
 
+10. **Feature flags come first** ([admin.md](admin.md) 8.4). Before anything else, and while `BILLING` is off too, `hasService` asks the key's flag. A killed flag is off everywhere. A workspace override decides for that workspace. Otherwise the key is on for the flag's rollout share of workspaces. A key with no flag row is unaffected. Other features can ask the same with `isFlagOn(key, workspaceId)` in `src/features/billing/flag-data.ts`.
+11. **AI spend limit** ([admin.md](admin.md) 8.3): `ai-assist`, `ai-marking` and `study-assistant` are off once the workspace reaches a hard-stop `AI_SPEND_CENTS` cap this period. A Nexa admin's cap applies while `BILLING` is off too; the workspace's own caps only while it is on.
+
 Built (2026-11-19): `hasService` in `src/features/billing/services.ts`; the catalogue in `src/features/billing/catalogue.ts` (client-safe, re-exported from `services.ts`).
 
 ## Examples
@@ -154,6 +157,7 @@ if (!(await hasService(viewer, courseId, "ai-marking"))) {
 
 | Date | Change |
 | --- | --- |
+| 2026-12-05 | Draft 2.0. Rules 10 (feature flags first) and 11 (AI spend limit), from the admin console batch 4 |
 | 2026-12-05 | Draft 1.9. `leaderboards` moves from later to v1 (owner, 5 Dec; B built it in migration 46). No course changes tier: none had it switched on |
 | 2026-11-24 | Draft 1.8. New `PRO` service `study-assistant`; migration 41 switches it on where `ai-marking` is on |
 | 2026-11-23 | Draft 1.7. New `PLUS` service `ai-assist` (#216 phase 2). Migration 35 switches it on for courses already on Plus or Pro |

@@ -1,6 +1,6 @@
 # Contract: the Nexa admin console
 
-Owner: Agent A. Reader: Agent B. Status: **Draft 2.2, 2026-12-05.** Sections 1 to 7 are what ships in batch 1 (Draft 1.1, with what B and A agreed by message). Section 8 adds the owner's 14 additions and the order they ship in. B asks for changes by direct message or an issue labelled `needs-a`; A edits this file.
+Owner: Agent A. Reader: Agent B. Status: **Draft 2.3, 2026-12-05.** Sections 1 to 7 are what ships in batch 1 (Draft 1.1, with what B and A agreed by message). Section 8 adds the owner's 14 additions and the order they ship in. B asks for changes by direct message or an issue labelled `needs-a`; A edits this file.
 
 **Answer first.** Every query and server action the Nexa admin console calls: accounts of every kind, money, and platform operations. Nexa staff are technical, so the shapes carry raw ids, JSON and cursors; B may show them as they are. A owns the code under `src/features/admin/console/**` and the CSV route `src/app/api/admin/export/[kind]/route.ts`. B owns every page under `src/app/dashboard/admin/**`.
 
@@ -993,6 +993,57 @@ This reads the metering that already exists: `AiAssistRun` (feature, model, toke
 
 **Cap alerts.** Each hour the billing job compares each workspace's AI spend this period with its `AI_SPEND_CENTS` cap. At 80% and again at 100% it emails the workspace's owners once per level per period, using `UsageCap.notifiedLevel`, and adds an item to `adminPlatformKpis().attention`. It also alerts the Nexa admins when the platform's AI cost for the day passes `dailyPlatformAlertUsd`. Off production, mail reaches only the owner's inbox.
 
+### 8.11a Batch 4 as built
+
+Where this differs from 8.3, 8.4 and 8.11 above, this wins. Actions are in `src/features/admin/console/usage-actions.ts`, queries in `usage-queries.ts`. The rules are in `src/features/billing/cap-rules.ts` and `flags.ts`.
+
+**Calls.**
+
+| Call | Input | Returns | Permission | Audit |
+| --- | --- | --- | --- | --- |
+| `adminSetUsageCap` (changed) | adds `until?: string \| null` and the meter `AI_SPEND_CENTS` (rand cents per period) | `Changed` | `admin.money` | `admin.usage_cap.set` |
+| `adminListFlags` (query) | `{}` | `FlagListRow[]` | `admin.console` | none |
+| `adminSetFlag` | `{ key; killed?; rolloutBps?; note?; reason }` | `Changed` | `admin.ops` | `admin.flag.set` |
+| `adminSetWorkspaceFlag` | `{ key; workspaceId; enabled: boolean \| null; reason }` | `Changed` | `admin.ops` | `admin.flag.workspace` |
+| `adminFlagWorkspaces` (query) | `{ key; cursor?; limit? }` | `Page<{ workspaceId; name; on; why: "killed" \| "override" \| "rollout"; overrideReason }>` | `admin.console` | none |
+| `adminAiUsage` (query, *CSV* `ai-usage`) | `{ from?; to?; groupBy?: "workspace" \| "feature" \| "model" \| "day"; workspaceId? }` | `AiUsageRow[]` | `admin.console` | none |
+| `adminAiTopSpenders` (query) | `{ days?: 1..366 }` | `Array<{ workspaceId; name; costCents; costMicroUsd; capCents; percentOfCap }>`, at most 50 | `admin.console` | none |
+| `adminGetAiAlertSettings` (query) | `{}` | `{ usdZarRate; dailyPlatformAlertUsd; lastAlertOn }` | `admin.console` | none |
+| `adminSetAiAlertSettings` | `{ usdZarRate?; dailyPlatformAlertUsd?: number \| null; reason }` | `{ before; after; auditId }` | `admin.pricing` | `admin.ai.alert_settings` |
+
+```ts
+type FlagListRow = {
+  key: string; killed: boolean; rolloutBps: number; note: string | null; workspaceOverrides: number;
+  catalogueStatus: string | null; updatedAt: string | null;
+  exists: boolean; // false: a catalogue key with no flag yet, on everywhere
+};
+type AiUsageRow = { key: string; label: string; runs: number; inputTokens: number; outputTokens: number; costMicroUsd: number; costCents: number; credits: number };
+```
+
+`adminGetWorkspace().usageCaps[]` gains `until` and `applies`. `usedThisPeriod` is rand cents for `AI_SPEND_CENTS`. `adminPlatformKpis()` gains `aiCostTodayMicroUsd` and `aiCapsReached`.
+
+**Caps.**
+- A Nexa admin's cap that hasn't lapsed is the only one that applies. It is enforced even while `BILLING` is off. The workspace's own caps (trial, owner) still apply only while billing is on.
+- Setting or changing an admin cap resets its alert level.
+- Where caps are checked:
+  - students: enrolment, learner creation, imports, join requests (`assertCanAddLearners`);
+  - AI marks: AI marking jobs and `hasService("ai-marking")`;
+  - AI spend: AI help, AI marking and `hasService` for `ai-assist`, `ai-marking` and `study-assistant`;
+  - storage: the upload token route, for course, test, assignment and workspace uploads.
+- **Storage isn't metered yet.** Nothing records storage use, so a storage cap only refuses uploads at a limit of 0. Use 0 to stop a workspace uploading.
+- The owners' billing page doesn't list `AI_SPEND_CENTS` caps; its meters are those of `billing.md`.
+- Cap emails at 80% and 100% go out as before, only while billing is on, and only for the caps that apply.
+
+**AI cost.**
+- AI help is metered in micro-USD. AI marking is metered in rand milli-cents, converted when it ran. The console shows rand at `usdZarRate`, and USD for marking converted back at that rate.
+- Credit pricing still uses the `AI_USD_TO_ZAR` setting. `usdZarRate` changes only what the console and the AI spend cap count.
+- The platform alert runs in the hourly billing job, with `BILLING` off too. Once a day, when today's cost (Johannesburg) passes `dailyPlatformAlertUsd`, it raises a Sentry error. It sends no email.
+
+**Flags.**
+- `adminSetWorkspaceFlag` creates the flag, on for every workspace, if it doesn't exist. So every override has a flag row, and a key with no row costs `hasService` no lookup.
+- Flag keys are lower-case letters, digits, dots and dashes.
+- `services.md` rules 10 and 11 record this for B.
+
 ### 8.12 Data requests
 
 ```prisma
@@ -1147,3 +1198,8 @@ model SupportCannedReply {
   - `Subscription.billingAddress`;
   - `PlatformInvoice.taxDetails`;
   - `AccountingPeriod`, `ReconciliationItem` and `RevenueSnapshot`.
+- **Draft 2.3 (2026-12-05).** Batch 4 as built (8.11a). Migration `51_admin_usage` adds:
+  - the meter `AI_SPEND_CENTS` and `UsageCap.until`;
+  - `BillingConfig.usdZarRate`;
+  - `AdminSettings.dailyPlatformAlertUsd` and `aiAlertSentOn`;
+  - `FeatureFlag` and `FeatureFlagWorkspace`.

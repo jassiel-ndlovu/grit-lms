@@ -7,9 +7,12 @@
 import "server-only";
 
 import type { Prisma } from "@/generated/prisma";
+import { effectiveCaps } from "@/features/billing/cap-rules";
+import { capBlock, meterUsed } from "@/features/billing/caps";
 import { DELETION_GRACE_DAYS } from "@/features/users/deletion";
 import { prisma } from "@/lib/db";
 
+import { platformAiCostToday } from "./ai-alert";
 import { requireAdmin, iso } from "./client";
 import {
   accountKinds, accountStatus, AdminError, DAY_MS, decodeCursor, deletionDueAt, pageLimit, pageOf, suspensionActive,
@@ -355,7 +358,7 @@ export async function adminGetWorkspace(input: { workspaceId: string }) {
       select: { id: true, role: true, presetRole: true, status: true, user: { select: { id: true, name: true, email: true } } },
     }),
     prisma.course.findMany({ where: { workspaceId }, select: { id: true, name: true, tierOverride: { select: { tierKey: true, until: true } } } }),
-    prisma.usageCap.findMany({ where: { workspaceId }, select: { meter: true, limitQuantity: true, hardStop: true, source: true } }),
+    prisma.usageCap.findMany({ where: { workspaceId }, select: { meter: true, limitQuantity: true, hardStop: true, source: true, until: true } }),
     prisma.usageRecord.groupBy({ by: ["meter"], where: { workspaceId, day: { gte: periodStart } }, _sum: { quantity: true } }),
     prisma.aiCreditEntry.groupBy({ by: ["pool"], where: { workspaceId }, _sum: { credits: true } }),
     prisma.aiCreditEntry.findMany({ where: { workspaceId }, orderBy: { createdAt: "desc" }, take: 20, select: { id: true, pool: true, kind: true, credits: true, userId: true, feature: true, note: true, createdAt: true } }),
@@ -368,6 +371,7 @@ export async function adminGetWorkspace(input: { workspaceId: string }) {
   const tierOf = new Map((billing?.courses as Array<{ courseId: string; billedTierKey?: string; tierKey?: string }> | undefined ?? []).map((c) => [c.courseId, c.billedTierKey ?? c.tierKey ?? null]));
   const studentsOf = new Map(learnerCounts.map((l) => [l.courseId, l._count._all]));
   const used = new Map(usage.map((u) => [u.meter, u._sum.quantity ?? 0]));
+  const aiSpend = caps.some((c) => c.meter === "AI_SPEND_CENTS") ? await meterUsed(prisma, workspaceId, "AI_SPEND_CENTS", periodStart) : 0;
   return {
     workspace: {
       id: w.id, slug: w.slug, name: w.name, kind: w.kind, timezone: w.timezone, billingState: w.billingState, trialEndsAt: iso(w.trialEndsAt),
@@ -386,7 +390,12 @@ export async function adminGetWorkspace(input: { workspaceId: string }) {
     /** The customer's details on new tax invoices (8.8a); null before it has a billing account. */
     taxDetails: sub ? { legalName: sub.legalName, address: sub.billingAddress, vatNumber: sub.customerVatNumber } : null,
     payoutAccounts: payouts.rows,
-    usageCaps: caps.map((c) => ({ meter: c.meter, limitQuantity: c.limitQuantity, hardStop: c.hardStop, source: c.source, usedThisPeriod: used.get(c.meter) ?? 0 })),
+    usageCaps: caps.map((c) => ({
+      meter: c.meter, limitQuantity: c.limitQuantity, hardStop: c.hardStop, source: c.source, until: iso(c.until),
+      /** Whether this cap applies now (an ADMIN cap overrides the workspace's own; contracts/admin.md 8.3). */
+      applies: effectiveCaps(caps, c.meter, new Date()).includes(c),
+      usedThisPeriod: c.meter === "AI_SPEND_CENTS" ? aiSpend : (used.get(c.meter) ?? 0),
+    })),
     aiCredits: {
       balance: Object.fromEntries(credits.map((c) => [c.pool, c._sum.credits ?? 0])) as Record<string, number>,
       ledger: ledger.map((e) => ({ ...e, createdAt: e.createdAt.toISOString() })),
@@ -427,6 +436,12 @@ export async function adminPlatformKpis(now: Date = new Date()) {
     prisma.paymentEvent.count({ where: { status: "FAILED", receivedAt: { gte: d1 } } }),
     prisma.platformInvoice.aggregate({ where: { status: "PAID", paidAt: { gte: d30 } }, _sum: { totalCents: true } }),
   ]);
+  const [aiToday, aiCapWorkspaces] = await Promise.all([
+    platformAiCostToday(now),
+    prisma.usageCap.findMany({ where: { meter: "AI_SPEND_CENTS", hardStop: true }, select: { workspaceId: true }, distinct: ["workspaceId"], take: 200 }),
+  ]);
+  let aiCapsReached = 0;
+  for (const w of aiCapWorkspaces) if (await capBlock(prisma, w.workspaceId, "AI_SPEND_CENTS", { now })) aiCapsReached++;
   const workspacesByState = { TRIAL: 0, ACTIVE: 0, PAST_DUE: 0, READ_ONLY: 0, COMPED: 0, CANCELLED: 0 } as Record<string, number>;
   for (const s of states) workspacesByState[s.billingState] = s._count._all;
   return {
@@ -445,6 +460,10 @@ export async function adminPlatformKpis(now: Date = new Date()) {
     jobFailures24h: jobFails,
     webhookFailures24h: webhookFails,
     providerEventFailures24h: eventFails,
+    /** AI cost so far today (Johannesburg), in micro-USD (contracts/admin.md 8.11). */
+    aiCostTodayMicroUsd: aiToday.microUsd,
+    /** Workspaces at their hard-stop AI spend limit now. */
+    aiCapsReached,
   };
 }
 

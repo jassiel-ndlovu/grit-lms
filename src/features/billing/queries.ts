@@ -128,6 +128,8 @@ export async function capStatuses(workspaceId: string, windowStart: Date, meter?
   const capRows = await prisma.usageCap.findMany({ where: { workspaceId, ...(meter ? { meter: meter as never } : {}) } });
   const caps: CapStatus[] = [];
   for (const cap of capRows) {
+    // AI spend (contracts/admin.md 8.3) is a Nexa-side cap with no billing-page meter yet.
+    if (!METER_OUT[cap.meter]) continue;
     let used: number;
     if (cap.meter === "ACTIVE_STUDENTS") {
       used = await distinctActiveLearners(workspaceId);
