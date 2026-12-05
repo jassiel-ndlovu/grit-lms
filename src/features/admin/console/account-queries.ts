@@ -343,10 +343,11 @@ export async function adminGetWorkspace(input: { workspaceId: string }) {
     select: {
       id: true, slug: true, name: true, kind: true, timezone: true, billingState: true, trialEndsAt: true, teachingOffAt: true, createdAt: true,
       suspendedAt: true, suspendReason: true, suspendedById: true, hideNexaBranding: true, aiPersonalCredits: true,
-      subscription: { select: { currentPeriodStart: true } },
+      subscription: { select: { currentPeriodStart: true, legalName: true, billingAddress: true, customerVatNumber: true } },
     },
   });
   if (!w) throw new AdminError("NOT_FOUND", "No such workspace");
+  const sub = w.subscription;
   const periodStart = w.subscription?.currentPeriodStart ?? new Date(Date.now() - 30 * DAY_MS);
   const [members, courses, caps, usage, credits, ledger, auditRows, suspender, billing, payouts, learnerCounts] = await Promise.all([
     prisma.membership.findMany({
@@ -382,6 +383,8 @@ export async function adminGetWorkspace(input: { workspaceId: string }) {
       activeStudents: studentsOf.get(c.id) ?? 0,
     })),
     billing,
+    /** The customer's details on new tax invoices (8.8a); null before it has a billing account. */
+    taxDetails: sub ? { legalName: sub.legalName, address: sub.billingAddress, vatNumber: sub.customerVatNumber } : null,
     payoutAccounts: payouts.rows,
     usageCaps: caps.map((c) => ({ meter: c.meter, limitQuantity: c.limitQuantity, hardStop: c.hardStop, source: c.source, usedThisPeriod: used.get(c.meter) ?? 0 })),
     aiCredits: {

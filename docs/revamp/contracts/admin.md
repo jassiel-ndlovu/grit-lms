@@ -896,6 +896,7 @@ type PeriodRow = {
 - A change in `adminSetTaxSettings` applies to invoices issued from then on. So `vatEffectiveFrom` can't be in the future; it defaults to today when the rate or registration changes.
 - `confirm` is `"VAT <rateBps>"` of the rate after the change.
 - Registering for VAT needs a VAT number, legal name and address. A VAT number is 10 digits starting with 4.
+- `adminGetWorkspace` gains `taxDetails: { legalName; address; vatNumber } | null`, the workspace's current details, which are null before it has a billing account. Send `null` in `adminSetWorkspaceTaxDetails` to clear a field; leave a field out to keep it.
 - The owners' own edit of their tax details is not in this batch. It will come through `contracts/billing.md`.
 
 ### 8.9 Announcements and maintenance banners
