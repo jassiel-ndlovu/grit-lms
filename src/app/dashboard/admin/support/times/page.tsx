@@ -8,7 +8,7 @@
 import { AdminFrame } from "@/components/admin/admin-frame";
 import { FilterBar } from "@/components/admin/filter-bar";
 import { MiniTable } from "@/components/admin/mini-table";
-import { METRIC_FILTERS, METRIC_GROUPS, businessWords } from "@/components/admin/privacy/privacy-labels";
+import { METRIC_FILTERS, METRIC_GROUPS, ROUTE_LABEL, TOPIC_SHORT, businessWords, type SupportTopicKey } from "@/components/admin/privacy/privacy-labels";
 import { requireAdminPage } from "@/components/admin/require-admin";
 import { adminRoutes } from "@/components/admin/routes";
 import { readFilters, type RawParams } from "@/components/admin/url-state";
@@ -26,6 +26,8 @@ export default async function SupportTimesPage({ searchParams }: { searchParams:
     (rows) => ({ rows, error: null as string | null }),
     (e: Error) => ({ rows: [], error: e.message }),
   );
+  const groupLabel = (r: { key: string; label: string }) =>
+    groupBy === "topic" ? TOPIC_SHORT[r.key as SupportTopicKey] ?? r.label : groupBy === "route" ? ROUTE_LABEL[r.key as keyof typeof ROUTE_LABEL] ?? r.label : r.label;
   const total = result.rows.reduce((t, r) => ({ q: t.q + r.queries, b: t.b + r.breaches }), { q: 0, b: 0 });
 
   return (
@@ -57,7 +59,7 @@ export default async function SupportTimesPage({ searchParams }: { searchParams:
         empty="No queries in this range."
         rows={result.rows.map((r) => ({
           key: r.key,
-          cells: [r.label, r.queries.toLocaleString("en-ZA"), businessWords(r.medianFirstReplyMinutes), businessWords(r.p90FirstReplyMinutes), businessWords(r.medianResolveMinutes), r.breaches.toLocaleString("en-ZA")],
+          cells: [groupLabel(r), r.queries.toLocaleString("en-ZA"), businessWords(r.medianFirstReplyMinutes), businessWords(r.p90FirstReplyMinutes), businessWords(r.medianResolveMinutes), r.breaches.toLocaleString("en-ZA")],
         }))}
       />
       <p className="text-muted-foreground text-xs">Typical is the median. Reads at most 5,000 queries.</p>

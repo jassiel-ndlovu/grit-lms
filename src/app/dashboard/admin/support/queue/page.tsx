@@ -103,7 +103,7 @@ export default async function SupportQueuePage({ searchParams }: { searchParams:
               {q.breached ? <StatusChip tone="danger">Past its timer</StatusChip> : null}
             </span>,
             q.firstStaffReplyAt ? businessWords(q.firstReplyMinutes) : <span key="r" className="text-muted-foreground">Waiting {businessWords(q.firstReplyMinutes)}</span>,
-            q.closedAt ? businessWords(q.resolveMinutes) : <span key="v" className="text-muted-foreground">Open {businessWords(q.resolveMinutes)}</span>,
+            q.closedAt ? businessWords(q.resolveMinutes) : <span key="v" className="text-muted-foreground">{q.resolveMinutes === null ? "Still open" : `Open ${businessWords(q.resolveMinutes)}`}</span>,
             q.assignedTo?.name ?? <span key="a" className="text-muted-foreground">Nobody</span>,
             <span key="x" className="flex flex-wrap items-start gap-2">
               {perms.accounts ? <AssignSupportQuery query={{ id: q.id, number: q.number, assignedToId: q.assignedTo?.id ?? null }} staff={staff} /> : null}

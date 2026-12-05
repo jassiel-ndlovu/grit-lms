@@ -515,6 +515,8 @@ export function MergeAccounts({ keep, merge }: { keep: { id: string; name: strin
         const d = r.data as { dryRun?: boolean; preview?: Parameters<typeof toActionPreview>[0] } | undefined;
         if (!d?.preview) return { error: "The server didn't describe the merge." };
         const p = toActionPreview(d.preview);
+        // A lists every table it compares; the ones where nothing moves are noise.
+        p.changes = p.changes.filter((c) => !(c.before === "0" && c.after === "0"));
         return { ...p, undoable: false, undoHint: "There is no unmerge.", confirmText: p.confirmText ?? merge.confirmToken };
       }}
       run={async (reason, confirm) => actionOutcome(await adminMergeAccounts({ keepUserId: keep.id, mergeUserId: merge.id, reason, confirm }), "Merged.")}
