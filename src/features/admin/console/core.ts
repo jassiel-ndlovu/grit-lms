@@ -199,6 +199,20 @@ export function feeInvoiceTotals(lines: ReadonlyArray<{ quantity: number; unitAm
   return { subtotalCents, discountCents: d, totalCents: subtotalCents - d };
 }
 
+/**
+ * Invoices made in the admin console are numbered NXC-<year>-<6 digits>, a
+ * sequence apart from renewals (NX-). Paying one opens no billing period.
+ */
+export function nextConsoleInvoiceNumber(year: number, last: string | null): string {
+  const prefix = `NXC-${year}-`;
+  const n = last && last.startsWith(prefix) ? Number(last.slice(prefix.length)) + 1 : 1;
+  return `${prefix}${String(n).padStart(6, "0")}`;
+}
+
+export function isConsoleInvoice(number: string): boolean {
+  return number.startsWith("NXC-");
+}
+
 /** What can still be refunded on a payment. */
 export function refundableCents(amountCents: number, refunds: ReadonlyArray<{ amountCents: number; status: string }>): number {
   const taken = refunds.filter((r) => r.status !== "FAILED").reduce((s, r) => s + r.amountCents, 0);

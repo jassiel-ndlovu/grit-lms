@@ -66,7 +66,8 @@ async function prepareCheckout(payer: Payer, input: { invoiceIds: string[]; disc
     where: { id: { in: ids } },
     select: {
       id: true, studentUserId: true, learnerId: true, workspaceId: true, status: true, totalCents: true, lockedUntil: true,
-      payoutAccount: { select: { id: true, subaccountCode: true, status: true } },
+      payoutAccount: { select: { id: true, subaccountCode: true, status: true, holdAt: true, holdUntil: true } },
+      workspace: { select: { suspendedAt: true } },
     },
   });
   if (invoices.length !== ids.length) throw new BillingError("NOT_FOUND", "Some invoices were not found");
@@ -76,6 +77,9 @@ async function prepareCheckout(payer: Payer, input: { invoiceIds: string[]; disc
     if (i.status !== "OPEN") throw new BillingError("FORBIDDEN", "One of these invoices is no longer open");
     if (i.lockedUntil && i.lockedUntil > now) throw new BillingError("FORBIDDEN", "One of these invoices is already being paid; try again in 30 minutes");
     if (i.payoutAccount.status !== "ACTIVE") throw new BillingError("FORBIDDEN", "This tutor can't take card payments yet. Pay them another way for now, or try again later.");
+    // A Nexa admin hold (contracts/admin.md 4.5) or a paused workspace stops card payments too.
+    const held = i.payoutAccount.holdAt && (!i.payoutAccount.holdUntil || i.payoutAccount.holdUntil > now);
+    if (held || i.workspace.suspendedAt) throw new BillingError("FORBIDDEN", "Card payments to this tutor are paused. Pay them another way for now, or try again later.");
   }
   const discount = input.discountCode?.trim()
     ? await resolveCheckoutDiscount(prisma, { code: input.discountCode, payerUserId: payer.userId, invoices, now })

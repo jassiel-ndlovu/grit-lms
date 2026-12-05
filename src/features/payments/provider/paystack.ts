@@ -298,7 +298,7 @@ export function normalisePaystackEvent(rawBody: string): NormalisedEvent {
   return { dedupeKey, type: mapEvent(event), providerType: event, reference, raw: parsed };
 }
 
-function mapEvent(event: string): NormalisedEvent["type"] {
+export function mapEvent(event: string): NormalisedEvent["type"] {
   switch (event) {
     case "charge.success":
       return "charge.succeeded";

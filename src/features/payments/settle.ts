@@ -246,6 +246,14 @@ export async function markInvoicePaid(
   const workspaceId = invoice.workspaceId;
   const ws = await tx.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { billingState: true, name: true, timezone: true, trialEndsAt: true } });
 
+  // A one-off invoice made in the admin console (NXC- numbers,
+  // contracts/admin.md 4.2): paid, and nothing else changes. It applies no
+  // credit and uses up no discount period.
+  if (invoice.number.startsWith("NXC-")) {
+    await tx.platformInvoice.update({ where: { id: invoice.id }, data: { status: "PAID", paidAt, paidVia: input.paidVia, nextAttemptAt: null, dunningStage: "NONE" } });
+    return;
+  }
+
   // The final arrears invoice of a cancelled workspace: paid, but it opens
   // no new period and does not reactivate the workspace.
   if (ws.billingState === "CANCELLED" && invoice.lines.length === 0) {
