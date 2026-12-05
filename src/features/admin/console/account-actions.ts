@@ -402,6 +402,15 @@ export const adminTransferOwnership = mergeClient
   .schema(z.object({ workspaceId: id, toUserId: id, demoteFormerTo: z.enum(["ADMIN", "TUTOR"]).optional(), reason, confirm, dryRun }))
   .action(async ({ parsedInput: p, ctx }) => done(await gatedAction("adminTransferOwnership", (ctx as { admin: Admin }).admin, p)));
 
+/**
+ * The real merge (contracts/admin.md 8.15): moves everything that belongs to
+ * `mergeUserId` onto `keepUserId` and closes the merged account. `confirm` is
+ * the merged account's confirm token. Needs a second admin.
+ */
+export const adminMergeAccounts = mergeClient
+  .schema(z.object({ keepUserId: id, mergeUserId: id, reason, confirm, dryRun }))
+  .action(async ({ parsedInput: p, ctx }) => done(await gatedAction("adminMergeAccounts", (ctx as { admin: Admin }).admin, p)));
+
 export const adminLinkGuardian = accountsClient
   .schema(z.object({ guardianUserId: id, studentUserId: id, relationship: z.enum(["PARENT", "GUARDIAN", "OTHER"]), reason }))
   .action(async ({ parsedInput: p, ctx }) => {

@@ -19,6 +19,7 @@ import { adminCapActive, aiSpendCents, blockingCap, effectiveCaps, type CapRow }
 import { flagBucket, flagDecision } from "../src/features/billing/flags";
 import { createHash } from "node:crypto";
 import { identifierHash, ipBlocked, ipFromHeaders, isLocked, normaliseCidr, shouldLock, LOCK_THRESHOLD } from "../src/features/auth/abuse-core";
+import { businessMinutesBetween, dataRequestDueAt, daysLeft, holdTargetProblem, percentile, retentionProblem, RETENTION_TYPES, runProblem, supportTimers } from "../src/features/admin/console/privacy-core";
 import { announcementProblem, announcementStatus, dismissibleFor, safeLink, targetMatches } from "../src/features/notifications/announcements/core";
 import {
   addMonths, agingBucket, compareSettlementDay, dayBounds, dayValue, grossChurnBps, invoiceNumberGaps, jhbDay, jhbMonth, monthEnd, monthStart,
@@ -272,6 +273,26 @@ check("announcement problems", [
   announcementProblem({ startsAt: hr(0), endsAt: hr(1), personas: ["robot"] }),
 ], [null, "It must end after it starts", "At most a year long", "The link must be an https address or a path in the app", "Unknown audience"]);
 check("maintenance can't be closed", [dismissibleFor("MAINTENANCE", true), dismissibleFor("INFO", true), dismissibleFor("WARNING", false)], [false, true, false]);
+
+/* Privacy and support (8.12 to 8.14) */
+const rcv = new Date("2026-12-01T10:00:00Z");
+check("data request due in 30 days", dataRequestDueAt(rcv).toISOString(), "2026-12-31T10:00:00.000Z");
+check("days left", [daysLeft(dataRequestDueAt(rcv), rcv), daysLeft(rcv, new Date("2026-12-02T10:00:00Z"))], [30, -1]);
+check("run needs verification unless self", [runProblem({ status: "RECEIVED", verifiedAt: null, via: "EMAIL" }), runProblem({ status: "IN_PROGRESS", verifiedAt: null, via: "SELF" }), runProblem({ status: "IN_PROGRESS", verifiedAt: rcv, via: "SUPPORT" })], ["Verify the person first", null, null]);
+check("closed requests can't run", [runProblem({ status: "DONE", verifiedAt: rcv, via: "SELF" }), runProblem({ status: "REFUSED", verifiedAt: rcv, via: "SELF" })], ["It is done", "It is refused"]);
+check("retention minimums", [retentionProblem("payment_events", 365), retentionProblem("payment_events", 1826), retentionProblem("audit_log", 100), retentionProblem("nope", 30), retentionProblem("job_runs", 14.5)], ["Keep it at least 1826 days", null, "Keep it at least 1826 days", "Unknown data type", "Give a whole number of days"]);
+check("every retention default meets its minimum", RETENTION_TYPES.every((t) => t.defaultDays >= t.minimumDays), true);
+check("hold targets one thing", [holdTargetProblem({ userId: "u" }), holdTargetProblem({ workspaceId: "w" }), holdTargetProblem({}), holdTargetProblem({ userId: "u", workspaceId: "w" })], [null, null, "Give an account or a workspace, not both", "Give an account or a workspace, not both"]);
+// 2026-12-07 is a Monday. 08:00 SAST is 06:00 UTC.
+const sast = (d: string, h: number, m = 0) => new Date(`${d}T${String(h - 2).padStart(2, "0")}:${String(m).padStart(2, "0")}:00Z`);
+check("business minutes within a day", businessMinutesBetween(sast("2026-12-07", 9), sast("2026-12-07", 10, 30)), 90);
+check("business minutes skip the night", businessMinutesBetween(sast("2026-12-07", 16), sast("2026-12-08", 9)), 120);
+check("business minutes skip the weekend", businessMinutesBetween(sast("2026-12-11", 16), sast("2026-12-14", 9)), 120);
+check("business minutes outside hours", businessMinutesBetween(sast("2026-12-12", 10), sast("2026-12-13", 15)), 0);
+check("a reply within a business day is no breach", supportTimers({ createdAt: sast("2026-12-07", 9), firstStaffReplyAt: sast("2026-12-07", 15), closedAt: null, status: "ANSWERED", timersFrom: null }, sast("2026-12-08", 9)), { firstReplyMinutes: 360, resolveMinutes: null, breached: false });
+check("no reply after a business day breaches", supportTimers({ createdAt: sast("2026-12-07", 9), firstStaffReplyAt: null, closedAt: null, status: "OPEN", timersFrom: null }, sast("2026-12-08", 10)).breached, true);
+check("resolve over 5 business days breaches", supportTimers({ createdAt: sast("2026-12-07", 9), firstStaffReplyAt: sast("2026-12-07", 10), closedAt: sast("2026-12-14", 10), status: "CLOSED", timersFrom: null }).breached, true);
+check("percentile", [percentile([], 50), percentile([5, 1, 3], 50), percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 90)], [null, 3, 9]);
 
 /* Impersonation cookie */
 const signed = signCookieValue("token123", "secret");
