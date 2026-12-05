@@ -56,7 +56,7 @@ export default async function AdminBillingPage({ searchParams }: PageProps) {
         filtered={Boolean(q || state)}
       />
       {canOverride ? null : (
-        <p className="text-muted-foreground text-xs">You can view billing here; changing it needs the admin override permission.</p>
+        <p className="text-muted-foreground text-xs">You can view billing here; changing it needs the Finance or Super admin role.</p>
       )}
     </AdminBillingFrame>
   );

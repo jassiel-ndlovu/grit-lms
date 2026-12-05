@@ -37,6 +37,7 @@ import {
 
 import { adminErrorMessage, noteProblem, refundAmount } from "../lib/admin-billing-ui";
 import { TIER_LABEL, formatRand, type TierKey } from "../lib/billing-ui";
+import { pendingApproval, pendingText } from "@/components/admin/action-result";
 
 export type Result = { serverError?: string; validationErrors?: unknown; data?: unknown } | undefined;
 
@@ -127,6 +128,9 @@ export function NoteForm({
 
 /** A's answer → ok text or an error to show. */
 export function outcome(res: Result, ok: string): { ok: string } | { error: string } {
+  // A refund above the approval threshold waits for a second admin (admin.md 8.2a).
+  const pending = pendingApproval(res?.data);
+  if (pending) return { ok: pendingText(pending.expiresAt) };
   if (res?.data) return { ok };
   return { error: res?.validationErrors ? "Check the fields and try again." : adminErrorMessage(res?.serverError) };
 }

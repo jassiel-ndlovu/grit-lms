@@ -3,6 +3,89 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
+## 2026-12-05 Nexa admin console, batches 1 to 6 and money actions, `revamp/b-admin-console`
+
+Built against A's `contracts/admin.md` Draft 2 and A's batch 2 (8.1, 8.2a). The branch merges A's `revamp/a-admin-console` (money and ops actions, the CSV route, migration 48) `revamp/a-admin-security` (#298: staff roles, approvals, admin sign-in rules) and `revamp/a-admin-books` (#299: the books, migration 50), all now merged into main. No migration of B's own, no env vars, no new packages. All in B's paths.
+
+Done:
+- **Shell.**
+  - The admin sidebar is now Accounts, Workspaces, Money (billing on), Operations and Audit. Console pages use `AdminFrame` with the section's ribbon.
+  - Ctrl+K lists every console view. Admin search covers accounts, workspaces, platform and fee invoices, payments and codes, by name, email, number, reference or exact id (`features/search`), with a full page at `/dashboard/admin/search`.
+  - `ShellBanners` holds the red impersonation banner (live timer, Stop through A's stop route), a paused-organisation notice and A's other banners. A agreed that B drops A's impersonation item.
+- **Building blocks** in `src/components/admin/` (listed in navigation.md Draft 5):
+  - `AdminTable`: bulk select, j/k/Enter/x keys, CSV of the page and of every match;
+  - `FilterBar`: filters in the URL;
+  - `ActionDialog`: what changes, a required reason, typed confirm token, and whether it can be undone;
+  - `AuditTimeline`, `JsonPane`, `CopyId`, `requireAdminPage`.
+- **Admin home:** KPIs from `adminPlatformKpis`, each linking to its list, plus a "Needs attention" list.
+- **Accounts:**
+  - the list, with filters, bulk suspend, unsuspend, sign out, reset email and verify, plus CSV and New account;
+  - the account 360 at `/dashboard/admin/accounts/[userId]` with all seven tabs, and every action in admin.md 3.3 to 3.6, including View as;
+  - the merge dry run at `.../merge?with=`.
+  - `/dashboard/manage-users` redirects. With A's written OK, this PR deletes `features/admin/components/admin-dashboard.tsx` and `features/users/components/{create-user-form,user-list}.tsx`, which nothing imports now.
+- **Workspaces:**
+  - the list, with filters, bulk pause and resume, CSV and New workspace;
+  - the detail page with Overview, Members, Courses, Billing (the existing trial, comp, tier and credit tools), Payouts, Usage and caps, AI credits and Audit;
+  - the old `/dashboard/admin/billing/workspaces/[id]` redirects to the Billing tab.
+- **Money, read-only** (`/dashboard/admin/money/**`, admin.md 4):
+  - Revenue: recurring revenue per month (new, churned, paying workspaces) and money in per day or month, as column charts with a table under each and CSV;
+  - lists with URL filters and CSV: platform invoices (rows open the billing admin's invoice page), dunning, fee invoices, payments (Failed shows the last error), refunds, payouts, redemptions (`?discountCodeId=` is a code's detail), reconciliation (mismatches by default) and payment events with payloads;
+  - fee invoice and payment detail pages; plans and prices over time;
+  - home KPIs, "Needs attention" and admin search now link to these.
+- **Money actions:** on a fee invoice, change the due date, mark paid outside Nexa and void; hold and release a payout account; a new plan price (typed `KEY cents` confirm); retry a failed payment event.
+- **Operations** (`/dashboard/admin/ops/**`, admin.md 5): platform health (job health, email counts, service catalogue drift), the email queue with resend and stop (one email or all queued mail to an address), job runs with output, webhook deliveries with retry, and rate limits with clear. Every ops KPI on the home page now links to its list.
+- **Audit log:** filters by action family, actor, viewing-as admin, workspace, target and dates, with JSON per row and CSV.
+- **Staff roles and approvals** (A's batch 2):
+  - every console page and action is gated by the admin's own permissions (`perms` from `requireAdminPage`; `admin-perms.ts`), so Support, Finance and Engineering see only what they can use; no role means Super admin. The billing pages' `canOverride` is now `admin.money`, and refunds need `admin.refund`;
+  - delete now, ownership moves and refunds above the threshold may come back "sent for a second admin's approval"; dialogs say so and stay on the page;
+  - `/dashboard/admin/approvals`: waiting requests first, with the stored preview; approve (typing the requester's confirmation) or reject with a note; withdraw your own;
+  - `/dashboard/admin/staff`: admins and their roles, change a role (typed email, Super admin only), the refund approval threshold, and the admin sign-in rules (read only);
+  - console pages run A's admin sign-in rules first: a session too old or idle goes to sign in again, and a network outside the allow-list sees `/dashboard/admin/network`. Two-step sign-in stays a reminder, as the owner chose;
+  - the home "Needs attention" list counts requests waiting for you; the sidebar has an Admin team section.
+- **The books** (A's batch 3, admin.md 8.8a):
+  - Revenue now reads `adminRevenueMetrics`: recurring revenue with new, up, down, churned and back, revenue kept (NRR) and lost (gross churn); months still computed live are marked, and a Super admin can freeze ended ones;
+  - Settlement checks (`/money/settlement`): card payments that differ from the provider's list, resolve with a note or reopen, check an older day, CSV `reconciliation-items`;
+  - Aging (`/money/aging`): platform or parent fee invoices by days past due, as of any day, CSV `aging`;
+  - Closed months (`/money/periods`): close (Finance) or reopen (Super admin) with the month typed, drafts and in-progress months explained, and the year's invoice number gaps;
+  - VAT and numbering (`/money/tax`): Nexa's VAT details, changed with `VAT <rate in bps>` typed; a workspace's own invoice details from its Billing tab, prefilled from `adminGetWorkspace().taxDetails` (an emptied field is cleared);
+  - `PERIOD_CLOSED` errors show A's message, which says to issue a credit note.
+- **More money actions** (admin.md 4.1, 4.2, 4.6):
+  - a one-off platform invoice from a workspace's Billing tab (lines, due date, draft or issued at once; one request id per dialog so a double submit makes one invoice);
+  - issue a draft, email an invoice, and void-and-re-issue (typed invoice number), from the Platform invoices rows and the invoice page. Draft rows don't link to an invoice page, which hides drafts;
+  - discount codes: edit (description, last day, uses allowed, and the value while unused) and turn back on;
+  - a workspace's Usage and caps tab lists every metered service, with Set cap (empty means no cap; warn or stop).
+- **Usage** (A's batch 4, #300, admin.md 8.11a, merged into main):
+  - a platform invoice's own console page, `/dashboard/admin/money/invoices/[id]` (drafts included): lines, card payments with refunds, payments outside Nexa with void, credit notes with void, and edit for console-made unpaid invoices in an open month. The old `/dashboard/admin/billing/invoices/[id]` redirects there, and `AdminInvoiceDetail` is gone. Fee invoices' outside payments can be voided too;
+  - usage caps add AI spend (in rand), a last day, and which cap applies; storage says it isn't measured yet;
+  - Feature flags (`/ops/flags` and `/ops/flags/[key]`): state, rollout and note, a quick switch-off with a reason but no typed confirmation, and per-workspace overrides;
+  - AI usage (`/ops/ai`): by workspace, feature, model or day (a column chart by day), top spenders against their caps, the rand rate and daily alert, CSV `ai-usage`;
+  - the home page shows today's AI cost and workspaces at their AI spend cap.
+- **Trust and safety** (A's batch 5, #301, admin.md 8.10a, merged into main): a new sidebar and ribbon section, **Trust and safety**, between Operations and Audit:
+  - Sign-ins (`/safety`): sign-ups and failed sign-ins per hour over 24 hours, 48 hours or 7 days (two single-series charts, not one with two axes), the 20 busiest addresses with Block, and every event with filters and CSV `auth-events`;
+  - Blocked addresses (`/safety/blocked`): in force, or all from the last 90 days; block an address or range (with an optional end) and lift a block. The dialog refuses /0 and ranges wider than /8 before asking the server;
+  - Flagged study chats (`/safety/chats`): every workspace, newest flag first, with the flagged message. "Read chat" needs admin.security and a reason. A writes `admin.study_chat.view` before the chat comes back. It goes through `src/app/dashboard/admin/safety/read-actions.ts`, a thin server pass-through that also gives the announcement dialog its reach estimate;
+  - Announcements (`/safety/announcements`): write, change and take down. The dialog shows the rough reach before saving. Times are typed in South African time, and audiences are ticked, with workspace and branch ids pasted in;
+  - the app shell shows live announcements under the account banners (`announcement-banners.tsx`). Maintenance is amber and can't be closed. Closing a banner hides it at once and records it, so it stays closed on every device. If the read fails, the page still loads;
+  - the account menu has Lock sign-in and Unlock sign-in (admin.security), whichever applies, from `adminGetAccount().user.lockedUntil` (batch 6); a locked account shows a banner.
+- **Privacy and support** (A's batch 6, #302, admin.md 8.14a and 8.15). **This branch merges `revamp/a-admin-privacy`, so it merges after #302.** A new **Privacy** section between Trust and safety and Audit:
+  - Data requests (`/privacy`): filters, CSV `data-requests`, days left against the 30-day limit, and next steps per row. Requests by email or support are verified first, then run with the person's confirm token. An export run gives a download link, and the download marks it done (the download is only offered after the run, so the confirm step can't be skipped). A deletion run schedules the 14-day deletion. Assign and refuse are available, and "Log a request" is on the page and on an account;
+  - Legal holds (`/privacy/holds`): in force, released or all, and release with the account's confirm token or the workspace's slug. Place a hold from an account or workspace page; both pages show active holds;
+  - Data retention (`/privacy/retention`): each rule's keep period, minimum and rows older than the period today. Changing a rule needs admin.delete and admin.staff, with the data type typed to confirm, and switching one on warns that it needs the owner's OK. The route is `adminRoutes.dataRetention`, because `retention` is the Money section's customer retention;
+  - in Operations: the Support queue (`/support/queue`: every query with business-hour timers, assign, internal notes that can start from a saved reply, CSV `support`), Support times (`/support/times`: typical and slowest-1-in-10 first reply, typical resolution, misses, by topic, who answers or assignee) and Saved replies (`/support/replies`). The Support inbox is unchanged and is still where Nexa's queries are answered;
+  - the real merge on `/accounts/[id]/merge`: once the plan has no conflicts, "Merge accounts…" previews through A's dry run and asks for the duplicate's confirm token and a second admin. A merged account links to the one it went into;
+  - the home page counts data requests due within 7 days or late, and "Open support queries" opens the queue.
+- `scripts/check-admin-ui.ts` covers URL filters, CSV escaping, the dialog rules, A's result codes, routes, palette links and the home list. `check-shell-nav.ts` is updated.
+
+Not done (next batches):
+- A discount code on a new one-off invoice waits for a code picker.
+- Batches 2 and 3 checked on the branch Preview too: Approvals, Staff, Revenue, Settlement checks, Aging (platform and fees), Closed months, VAT and numbering, the home page and a workspace's invoice details dialog (opened, not saved). Filter selects now name the page's default instead of "All", and the sign-in form explains an admin-session sign-out.
+- Checked on the branch Preview (signed in as a Nexa admin): every console list, the account and workspace pages with all tabs, fee invoice and payment pages, revenue charts, and a fee invoice dialog opened without submitting. Not tried there: submitting any action or CSV export, since each writes an audit row to the Preview database.
+
+Blocked on the other agent:
+- A's #302 (`revamp/a-admin-privacy`) must merge first; #296 and #298 to #301 are in main.
+
+Questions for the owner: none yet. Checking the pages on the branch Preview needs you to sign in as a Nexa admin.
+
 ## 2026-12-05 Demo data, and A's leaderboard asks, `revamp/b-demo-data`
 
 No migration, no env vars, no new packages. The owner said A isn't running

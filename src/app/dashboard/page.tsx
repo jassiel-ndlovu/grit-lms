@@ -5,7 +5,7 @@
  *   - STUDENT: editorial home with progress, up-next deadlines, recent grades
  *   - TUTOR: TutorHome (what needs marking, what is due, drafts, the week)
  *   - PARENT: linked children with progress and latest mark (features/parents)
- *   - ADMIN: placeholder landing (features/admin)
+ *   - ADMIN: the Nexa admin console home (components/admin/admin-home)
  *
  * Replaces the legacy client /dashboard/home/* split. All data comes from
  * feature queries.
@@ -51,7 +51,7 @@ import {
 import { listGradesForStudent } from "@/features/grades/queries";
 import { listUpcomingEventsForStudent } from "@/features/events/queries";
 import { getUserPreferences } from "@/features/users/preferences";
-import { AdminDashboard } from "@/features/admin/components/admin-dashboard";
+import { AdminHome } from "@/components/admin/admin-home";
 import { ParentDashboard } from "@/features/parents/components/parent-dashboard";
 import { getChildSummary } from "@/features/activity/child-overview";
 import { DEFAULT_TIME_ZONE, formatDate, greetingFor, resolveLocale } from "@/lib/datetime";
@@ -116,7 +116,7 @@ export default async function DashboardLanding({
     );
   }
   if (session.user.role === "ADMIN") {
-    return <AdminDashboard firstName={userFirstName} />;
+    return <AdminHome firstName={userFirstName} />;
   }
   if (session.user.role === "PARENT") {
     const parent = await getViewer();

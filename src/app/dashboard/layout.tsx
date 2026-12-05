@@ -10,7 +10,7 @@
  * Today's UI: the legacy client shell in ./dashboard-shell.tsx.
  * REVAMP_UI=1: the revamp AppShell (components/shell) with the same legacy
  * context providers, so existing pages keep working inside it, and
- * MathJax 4 instead of 3. Account-wide notices (A's AccountBanners: email
+ * MathJax 4 instead of 3. Account-wide notices (ShellBanners: impersonation, email
  * verification, impersonation, billing) go in AppShell's banner slot.
  */
 
@@ -26,7 +26,7 @@ import { navSectionsFor } from "@/components/shell/nav-config";
 import { WorkspaceAccessProvider } from "@/components/shell/workspace-access";
 import { isBillingEnabled } from "@/features/billing/errors";
 import { getUserPreferences } from "@/features/users/preferences";
-import { AccountBanners } from "@/features/workspaces/components/account-banners";
+import { ShellBanners } from "@/components/shell/shell-banners";
 import { auth } from "@/lib/auth";
 import { authProvider } from "@/lib/better-auth";
 import { DATA_SAVER_COOKIE, readDataSaverChoice, saveDataRequested } from "@/lib/data-saver";
@@ -82,14 +82,14 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       <AppShell
         user={user ?? { name: "", email: "", role }}
         sections={navSectionsFor(viewer, { billing: isBillingEnabled() })}
-        banner={viewer ? <AccountBanners viewer={viewer} /> : null}
+        banner={viewer ? <ShellBanners viewer={viewer} /> : null}
       >
         {viewer ? <OfflineSupport userId={viewer.user.id} /> : null}
         {children}
       </AppShell>
     </LegacyProviders>
   ) : (
-    <DashboardShell user={user} banner={viewer ? <AccountBanners viewer={viewer} /> : null}>
+    <DashboardShell user={user} banner={viewer ? <ShellBanners viewer={viewer} /> : null}>
       {children}
     </DashboardShell>
   );

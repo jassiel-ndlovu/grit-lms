@@ -1,10 +1,15 @@
 # Contract: navigation and the app shell
 
-Owner: Agent B. Reader: Agent A. Status: **Draft 4, 2026-11-18.** A asks for changes in `docs/revamp/a/HANDOFF.md` or an issue labelled `needs-b`; B edits this file in its own pull request.
+Owner: Agent B. Reader: Agent A. Status: **Draft 5, 2026-12-05.** A asks for changes in `docs/revamp/a/HANDOFF.md` or an issue labelled `needs-b`; B edits this file in its own pull request.
 
 **Answer first.** With `REVAMP_UI=1`, every `/dashboard` page renders inside `AppShell`: a Notion-style sidebar that holds everything global, and a content column where each page draws its own `PageHeader` (breadcrumb, one status, actions, help) and, if it has sub-views, a `Ribbon`. Navigation is plain data per persona in one file. A page never builds its own sidebar or global search. A's pages follow the same rules.
 
 Research behind it: [b/research/05-navigation.md](../b/research/05-navigation.md).
+
+Changes in Draft 5:
+- The admin persona's sidebar is the Nexa admin console: Accounts, Workspaces, Money (with billing on), Operations, Trust and safety, Privacy, Audit and Admin team. Each console page's ribbon holds its section's other views, and Ctrl+K lists every view (`src/components/admin/routes.ts`).
+- The banner slot is B's `<ShellBanners viewer />`. It holds the impersonation banner (live timer and Stop), a paused-organisation notice (`viewer.workspace.suspended`, contracts/admin.md 3.3), then A's other account banners. A agreed on 5 Dec that B drops A's own "impersonation" item.
+- `/dashboard/manage-users` redirects: Nexa admins go to `/dashboard/admin/accounts`, staff to `/dashboard/students`.
 
 Changes in Draft 4:
 - `<AccountBanners viewer />` has shipped (A) and is in the layout's `banner` slot (B).
@@ -112,7 +117,7 @@ The layout calls `getViewer()` once and passes `navSectionsFor(viewer)` to `AppS
 | --- | --- |
 | `learner` | Learning: Courses, Find courses, Calendar, Tests, Assignments, Grades (`grades.view`) |
 | `staff` | Teaching: Courses (`courses.edit`), Calendar, Tests, Assignments, Gradebook and Analytics (`grades.view`). People: Students and Join requests (`learners.invite`), Members (`members.invite`) |
-| `admin` | Platform: Users (`admin.console`) |
+| `admin` | Accounts: Accounts. Workspaces: Workspaces. Money (with billing on): Revenue, Payments, Workspace billing, Discount codes; the Money ribbon adds Platform invoices, Dunning, Fee invoices, Refunds, Payouts, Recoveries, Redemptions, Plans and prices, Reconciliation, Settlement checks, Aging, Closed months, VAT and numbering, Payment events, Workspace billing and Retention. Operations: Platform health, Support, Enquiries, Onboarding; the Operations ribbon adds Email queue, Job runs, Webhooks, Rate limits, Feature flags, AI usage, Support queue, Support times and Saved replies. Trust and safety: Sign-ins, Flagged study chats, Announcements; the ribbon adds Blocked addresses. Privacy: Data requests, Legal holds; the ribbon adds Data retention. Audit: Audit log. Admin team: Approvals, Staff. Every link needs `admin.console`; what a page lets the admin do follows their staff role (`admin-perms.ts`); console pages also need `platformRole = NEXA_ADMIN` and are refused while impersonating |
 | `guardian` | Learning: Calendar (one child at a time, `?child=`; #149) and Find courses (ask to join for a child). Children's pages come in Phase 1 |
 | `none` | Top and foot only |
 
@@ -129,9 +134,27 @@ The current item is the longest nav href that equals the path or is a whole-segm
   - `AppShell` receives a `ShellUser` (`name`, `email`, `imageUrl`, `role`, `workspaces`, `workspaceId`), never the whole `Viewer`.
 - **Guardians** get a child picker (`viewer.children`) in Phase 1, when guardianships exist.
 - **Banners.**
-  - A's server component `<AccountBanners viewer />` (`src/features/workspaces/components/account-banners.tsx`) is the content. It covers impersonation (`viewer.impersonatedBy`, viewer.md rule 5), read-only billing (`workspace.readOnly`, rule 4) and email verification.
+  - B's server component `<ShellBanners viewer />` (`src/components/shell/shell-banners.tsx`) is the content. It renders, in order:
+    1. the impersonation banner (`viewer.impersonatedBy`). It is red and sticky, can't be closed, and shows whose account it is, the minutes left and Stop, which calls A's `GET /api/admin/impersonation/stop`;
+    2. the paused-organisation notice (`viewer.workspace.suspended`);
+    3. A's `accountBannersFor(viewer)` items other than "impersonation": read-only billing and email verification.
   - The dashboard layout passes it to the `banner` slot.
   - It renders nothing when no banner applies.
+
+## The admin console
+
+Nexa staff pages live under `/dashboard/admin/**` (B's pages, A's calls in contracts/admin.md). They share these building blocks in `src/components/admin/`:
+
+| Export | File | What it does |
+| --- | --- | --- |
+| `AdminFrame` | `admin-frame.tsx` | PageFrame with "Nexa admin › Section › Page", the section's ribbon or a record's tabs, full width |
+| `AdminTable` | `admin-table.tsx` | Dense table: bulk select, j/k/Enter/x keys, "This page as CSV", and "All matching as CSV" from A's export route |
+| `FilterBar` | `filter-bar.tsx` | Filters kept in the URL; "/" focuses search |
+| `ActionDialog` | `action-dialog.tsx` | Every write: what changes (before and after), warnings, a required reason, typed confirmation when A's contract asks for the confirm token, and whether it can be undone |
+| `AuditTimeline`, `toAuditEntry` | `audit-timeline.tsx` | A record's history |
+| `CopyId`, `JsonPane` | `raw.tsx` | Raw ids and JSON on detail panes |
+| `adminRoutes`, `ADMIN_SECTIONS` | `routes.ts` | Every console route; checked in `scripts/check-admin-ui.ts` |
+| `requireAdminPage` | `require-admin.ts` | The page guard: signed in, Nexa admin, `admin.console`, not impersonating; anyone else gets a 404 |
 
 ## Adding a nav link
 

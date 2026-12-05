@@ -27,10 +27,12 @@ export async function requireBillingPage(): Promise<{ ctx: DateContext; canManag
 
 /**
  * The Nexa admin billing pages: billing switched on, and the viewer is a
- * Nexa admin with `admin.console`. `canOverride` (admin.override) shows the
- * actions; A's actions check it again.
+ * Nexa admin with `admin.console`. `canOverride` is `admin.money` (the
+ * Finance and Super admin roles, admin.md 8.2a) and shows the billing
+ * actions; `canRefund` (`admin.refund`) shows refunds and recoveries. A's
+ * actions check again.
  */
-export async function requireAdminBillingPage(): Promise<{ ctx: DateContext; canOverride: boolean }> {
+export async function requireAdminBillingPage(): Promise<{ ctx: DateContext; canOverride: boolean; canRefund: boolean }> {
   if (!isBillingEnabled()) notFound();
   const viewer = await getViewer();
   if (!viewer) redirect("/auth");
@@ -38,6 +40,7 @@ export async function requireAdminBillingPage(): Promise<{ ctx: DateContext; can
   const prefs = await getUserPreferences(viewer.user.id);
   return {
     ctx: { timeZone: prefs.timeZone ?? DEFAULT_TIME_ZONE, locale: resolveLocale(prefs.preferredLanguage) },
-    canOverride: can(viewer, "admin.override"),
+    canOverride: can(viewer, "admin.money"),
+    canRefund: can(viewer, "admin.refund"),
   };
 }

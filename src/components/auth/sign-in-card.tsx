@@ -139,6 +139,11 @@ export function SignInCard() {
           </form>
         ) : (
           <div className="space-y-4">
+            {params.get("reason") === "admin-session" ? (
+              <p role="status" className="rounded-md border border-border bg-muted/50 p-3 text-sm text-muted-foreground">
+                For safety, the admin console signs you out after time away and after a long session. Sign in again to carry on.
+              </p>
+            ) : null}
             {googleSignInAvailable ? (
               <>
                 <GoogleButton callbackUrl={callbackUrl} />

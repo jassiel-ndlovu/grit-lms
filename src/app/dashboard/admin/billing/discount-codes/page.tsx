@@ -83,7 +83,7 @@ export default async function AdminDiscountCodesPage({ searchParams }: PageProps
           <DiscountCodeForm />
         </section>
       ) : (
-        <p className="text-muted-foreground text-sm">Creating and turning off codes needs the admin override permission.</p>
+        <p className="text-muted-foreground text-sm">Creating and turning off codes needs the Finance or Super admin role.</p>
       )}
     </AdminBillingFrame>
   );

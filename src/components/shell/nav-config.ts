@@ -136,14 +136,64 @@ const BY_PERSONA: Record<Persona, NavSection[]> = {
   ],
   admin: [
     { items: [HOME, INBOX] },
+    // The Nexa admin console (5 Dec): eight sections, each page's ribbon has
+    // the section's other views (src/components/admin/routes.ts).
     {
-      label: "Platform",
+      label: "Accounts",
       items: [
-        { label: "Users", href: "/dashboard/manage-users", icon: "users", keywords: ["accounts"], requires: "admin.console" },
-        { label: "Billing", href: "/dashboard/admin/billing", icon: "billing", keywords: ["workspaces", "trial", "comp", "discount", "paystack"], requires: "admin.console", billing: true },
+        { label: "Accounts", href: "/dashboard/admin/accounts", icon: "users", keywords: ["users", "people", "suspend", "impersonate", "password", "2fa", "merge"], requires: "admin.console" },
+      ],
+    },
+    {
+      label: "Workspaces",
+      items: [
+        { label: "Workspaces", href: "/dashboard/admin/workspaces", icon: "gradebook", keywords: ["organisations", "tutors", "trial", "comp", "tier", "credits", "suspend"], requires: "admin.console" },
+      ],
+    },
+    {
+      label: "Money",
+      items: [
+        { label: "Revenue", href: "/dashboard/admin/money", icon: "analytics", keywords: ["mrr", "recurring", "collections", "money in", "churn"], requires: "admin.console", billing: true },
+        { label: "Payments", href: "/dashboard/admin/money/payments", icon: "billing", keywords: ["invoices", "refunds", "failed", "paystack", "reconciliation", "payouts"], requires: "admin.console", billing: true },
+        { label: "Workspace billing", href: "/dashboard/admin/billing", icon: "billing", keywords: ["trial", "comp", "credit note", "plan"], requires: "admin.console", billing: true },
+        { label: "Discount codes", href: "/dashboard/admin/billing/discount-codes", icon: "fees", keywords: ["coupon", "promo", "redemptions"], requires: "admin.console", billing: true },
+      ],
+    },
+    {
+      label: "Operations",
+      items: [
+        { label: "Platform health", href: "/dashboard/admin/ops", icon: "analytics", keywords: ["jobs", "cron", "email queue", "webhooks", "rate limits", "lockout", "drift"], requires: "admin.console" },
         { label: "Support", href: "/dashboard/admin/support", icon: "inbox", keywords: ["queries", "help", "feedback", "problems"], requires: "admin.console" },
-        { label: "Onboarding", href: "/dashboard/admin/onboarding", icon: "users", keywords: ["organisations", "set up", "rollout", "branches"], requires: "admin.console" },
         { label: "Enquiries", href: "/dashboard/admin/enquiries", icon: "inbox", keywords: ["contact form", "access requests", "leads", "organisations"], requires: "admin.console" },
+        { label: "Onboarding", href: "/dashboard/admin/onboarding", icon: "users", keywords: ["organisations", "set up", "rollout", "branches"], requires: "admin.console" },
+      ],
+    },
+    {
+      label: "Trust and safety",
+      items: [
+        { label: "Sign-ins", href: "/dashboard/admin/safety", icon: "users", keywords: ["abuse", "failed sign-in", "sign-ups", "velocity", "ip", "block", "lockout", "locked"], requires: "admin.console" },
+        { label: "Flagged study chats", href: "/dashboard/admin/safety/chats", icon: "inbox", keywords: ["concern", "wellbeing", "safety", "risk", "student", "assistant"], requires: "admin.console" },
+        { label: "Announcements", href: "/dashboard/admin/safety/announcements", icon: "help", keywords: ["banner", "maintenance", "downtime", "notice", "news"], requires: "admin.console" },
+      ],
+    },
+    {
+      label: "Privacy",
+      items: [
+        { label: "Data requests", href: "/dashboard/admin/privacy", icon: "users", keywords: ["popia", "gdpr", "export", "delete my data", "erasure", "subject access"], requires: "admin.console" },
+        { label: "Legal holds", href: "/dashboard/admin/privacy/holds", icon: "settings", keywords: ["litigation", "court", "preserve", "dispute"], requires: "admin.console" },
+      ],
+    },
+    {
+      label: "Audit",
+      items: [
+        { label: "Audit log", href: "/dashboard/admin/audit", icon: "assignment", keywords: ["history", "who", "changes", "log"], requires: "admin.console" },
+      ],
+    },
+    {
+      label: "Admin team",
+      items: [
+        { label: "Approvals", href: "/dashboard/admin/approvals", icon: "inbox", keywords: ["second admin", "four eyes", "requests", "approve", "reject"], requires: "admin.console" },
+        { label: "Staff", href: "/dashboard/admin/staff", icon: "users", keywords: ["roles", "support", "finance", "engineering", "super admin", "sign-in rules", "refund threshold"], requires: "admin.console" },
       ],
     },
   ],
