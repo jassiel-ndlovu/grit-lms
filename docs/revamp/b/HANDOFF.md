@@ -3,6 +3,46 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
+## 2026-12-05 Nexa admin console, batch 1, `revamp/b-admin-console`
+
+Built against A's `contracts/admin.md` Draft 1.1. The branch contains A's account backend (`a43ebbe`, migration 48), so **it merges only after A's backend PR**. No migration of B's own, no env vars, no new packages. All in B's paths.
+
+Done:
+- **Shell.**
+  - The admin sidebar is now Accounts, Workspaces, Money (billing on), Operations and Audit. Console pages use `AdminFrame` with the section's ribbon.
+  - Ctrl+K lists every console view. Admin search covers accounts, workspaces, platform and fee invoices, payments and codes, by name, email, number, reference or exact id (`features/search`), with a full page at `/dashboard/admin/search`.
+  - `ShellBanners` holds the red impersonation banner (live timer, Stop through A's stop route), a paused-organisation notice and A's other banners. A agreed that B drops A's impersonation item.
+- **Building blocks** in `src/components/admin/` (listed in navigation.md Draft 5):
+  - `AdminTable`: bulk select, j/k/Enter/x keys, CSV of the page and of every match;
+  - `FilterBar`: filters in the URL;
+  - `ActionDialog`: what changes, a required reason, typed confirm token, and whether it can be undone;
+  - `AuditTimeline`, `JsonPane`, `CopyId`, `requireAdminPage`.
+- **Admin home:** KPIs from `adminPlatformKpis`, each linking to its list, plus a "Needs attention" list.
+- **Accounts:**
+  - the list, with filters, bulk suspend, unsuspend, sign out, reset email and verify, plus CSV and New account;
+  - the account 360 at `/dashboard/admin/accounts/[userId]` with all seven tabs, and every action in admin.md 3.3 to 3.6, including View as;
+  - the merge dry run at `.../merge?with=`.
+  - `/dashboard/manage-users` redirects.
+- **Workspaces:**
+  - the list, with filters, bulk pause and resume, CSV and New workspace;
+  - the detail page with Overview, Members, Courses, Billing (the existing trial, comp, tier and credit tools), Payouts, Usage and caps, AI credits and Audit;
+  - the old `/dashboard/admin/billing/workspaces/[id]` redirects to the Billing tab.
+- **Audit log:** filters by action family, actor, viewing-as admin, workspace, target and dates, with JSON per row and CSV.
+- `scripts/check-admin-ui.ts` covers URL filters, CSV escaping, the dialog rules, A's result codes, routes, palette links and the home list. `check-shell-nav.ts` is updated.
+
+Not done (next batches):
+- **Money screens:** invoices, fee invoices, payments and refunds, payouts, tiers, reconciliation, revenue and dunning. A's money queries exist; its money actions are in progress.
+- **Operations:** email, jobs, webhooks, services and rate limits. Waiting on A's ops calls.
+- **Extra scope the owner added on 5 Dec:** staff roles and two-person approvals, admin sign-in rules, workspace caps panel, feature flags, closed billing periods, VAT and numbering, announcements (shell banner), abuse and rate limits, AI usage, data requests, retention and legal holds, support inbox timers. Each needs A's actions first.
+- Not checked in a browser: no database has migration 48 yet.
+
+Blocked on the other agent:
+- A's backend PR: `revamp/a-admin-console`, migration 48, not pushed yet.
+- `adminCreateWorkspace`'s result type leaves out `signInCode`, which it returns; B reads it untyped.
+- A can delete `features/admin/components/admin-dashboard.tsx` and `features/users/components/{create-user-form,user-list}.tsx`, which nothing imports now.
+
+Questions for the owner: none yet. Checking the pages on the branch Preview needs you to sign in as a Nexa admin.
+
 ## 2026-12-05 Demo data, and A's leaderboard asks, `revamp/b-demo-data`
 
 No migration, no env vars, no new packages. The owner said A isn't running
