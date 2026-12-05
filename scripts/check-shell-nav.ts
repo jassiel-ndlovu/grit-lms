@@ -30,10 +30,11 @@ check("trailing segment boundary", activeHref("/dashboard/testsuite", hrefs), nu
 // (#149), Join requests (staff
 // with learners.invite) from #206, referrals (learners and guardians), and
 // At risk (staff with grades.view), and Bookings after Calendar (staff with
-// content.view), and Cover and Timesheets (an organisation's staff).
+// content.view), Cover and Timesheets (an organisation's staff), and
+// Leaderboards (learners, and staff with courses.edit) since 5 Dec.
 const BEFORE: Record<LegacyRole, string[]> = {
-  STUDENT: ["/dashboard", "/dashboard/notifications", "/dashboard/courses", "/dashboard/courses/browse", "/dashboard/calendar", "/dashboard/bookings", "/dashboard/tests", "/dashboard/assignments", "/dashboard/grades", "/dashboard/referrals"],
-  TUTOR: ["/dashboard", "/dashboard/notifications", "/dashboard/manage-courses", "/dashboard/calendar", "/dashboard/bookings", "/dashboard/cover", "/dashboard/tutor-tests", "/dashboard/assignments", "/dashboard/gradebook", "/dashboard/analytics", "/dashboard/students", "/dashboard/at-risk", "/dashboard/join-requests", "/dashboard/reviews", "/dashboard/timesheets"],
+  STUDENT: ["/dashboard", "/dashboard/notifications", "/dashboard/courses", "/dashboard/courses/browse", "/dashboard/calendar", "/dashboard/bookings", "/dashboard/tests", "/dashboard/assignments", "/dashboard/grades", "/dashboard/leaderboards", "/dashboard/referrals"],
+  TUTOR: ["/dashboard", "/dashboard/notifications", "/dashboard/manage-courses", "/dashboard/calendar", "/dashboard/bookings", "/dashboard/cover", "/dashboard/tutor-tests", "/dashboard/assignments", "/dashboard/gradebook", "/dashboard/analytics", "/dashboard/leaderboards", "/dashboard/students", "/dashboard/at-risk", "/dashboard/join-requests", "/dashboard/reviews", "/dashboard/timesheets"],
   ADMIN: ["/dashboard", "/dashboard/notifications", "/dashboard/manage-users", "/dashboard/admin/support", "/dashboard/admin/onboarding", "/dashboard/admin/enquiries"],
   PARENT: ["/dashboard", "/dashboard/notifications", "/dashboard/calendar", "/dashboard/bookings", "/dashboard/courses/browse", "/dashboard/referrals"],
 };

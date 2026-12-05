@@ -3,6 +3,38 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
+## 2026-12-05 Demo data, and A's leaderboard asks, `revamp/b-demo-data`
+
+No migration, no env vars, no new packages. The owner said A isn't running
+and asked B to do A's tasks too, so this PR touches A's paths:
+`features/billing/catalogue.ts`, `contracts/services.md` (Draft 1.9),
+`features/users/deletion.ts` and `export.ts`.
+
+Done:
+- **Leaderboards are v1** (the #216 ask). check-billing and check-shell-nav
+  updated. No course changes tier: none had the service on.
+- **Data rights:** account deletion removes the student's PracticeDay and
+  LeaderboardPoints rows; the data export includes both.
+- **`scripts/seed-demo.ts`:** a demo organisation on Preview for the
+  owner's walk-through video, "Brightside Tutoring", with 18
+  `demo.*@example.test` accounts (owner, admin, two tutors, an assistant
+  tutor, support staff, eight students, three parents). It covers four
+  courses (CAPS Grade 11 Maths with topics, Coding, English with
+  AI-suggested marks, Music with lesson packs and bookings). It also seeds
+  tests, assignments, attendance, a released term report, practice and the
+  bank, leaderboards, study chats, at-risk alerts, fees, bookings,
+  timesheets, cover, enquiries, a staff review, a join request, a referral,
+  a support query and notifications. Re-runnable: it wipes only its own
+  rows. The password and account list are in `.env.demo-accounts` (main
+  checkout, git-ignored).
+- Ran on Preview with the owner's OK, twice (the second run checks the
+  wipe), after `seed-billing.ts --apply` on Preview. That synced five
+  service rows to the code: attendance (new), question-bank,
+  advanced-analytics and leaderboards to ACTIVE, and the live-sessions name.
+
+Not done: `seed-billing.ts --apply` on production, so its Service table
+says leaderboards are v1. That needs the owner's OK.
+
 ## 2026-12-01 Leftovers that don't need A, `revamp/b-leftovers`
 
 No migration, no env vars, no new packages. All in B's paths.

@@ -52,7 +52,8 @@ check("no premium keys: CORE", derivedTier(["tests", "gradebook"]), "CORE");
 check("graphing: PLUS", derivedTier(["graphing"]), "PLUS");
 check("graphing + ai-marking: PRO", derivedTier(["graphing", "ai-marking"]), "PRO");
 check("parked automarker never counts", derivedTier(["automarker", "math-input"]), "PLUS");
-check("later leaderboards never counts", derivedTier(["leaderboards"]), "CORE");
+check("later api-access never counts", derivedTier(["api-access"]), "CORE");
+check("leaderboards (v1 since 5 Dec): PRO", derivedTier(["leaderboards"]), "PRO");
 check("unknown keys ignored", derivedTier(["nope", "ai-credits"]), "CORE");
 
 // --- Hold: Pro on 10 Feb, back to Plus on 12 Feb, billed at Pro until 12 Mar --

@@ -81,7 +81,7 @@ export const SERVICES: Record<ServiceKey, ServiceInfo> = {
   "ai-marking": premium("ai-marking", "AI-suggested marks", "PRO", "v1", "AI_MARKS"),
   "at-risk-alerts": premium("at-risk-alerts", "At-risk alerts shared with parents and students", "PRO", "v1"),
   "study-assistant": premium("study-assistant", "Course study assistant for students", "PRO", "v1"),
-  leaderboards: premium("leaderboards", "Course leaderboards", "PRO", "later"),
+  leaderboards: premium("leaderboards", "Course leaderboards", "PRO", "v1"),
   "api-access": premium("api-access", "API keys and webhooks", "PRO", "later", "API_REQUESTS"),
   automarker: premium("automarker", "Coding automarker", "PRO", "parked"),
   "judge-mode": premium("judge-mode", "Contests and rankings for code", "PRO", "parked"),

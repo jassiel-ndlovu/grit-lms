@@ -96,6 +96,9 @@ export async function anonymiseAccount(userId: string, now: Date = new Date()) {
       await tx.lessonCompletion.deleteMany({ where: { studentId: student.id } });
       // B's practice sets (#236): the student's spaced-repetition progress.
       await tx.practiceReview.deleteMany({ where: { studentId: student.id } });
+      // B's leaderboards (#216): practice days counted, and points tutors gave.
+      await tx.practiceDay.deleteMany({ where: { studentId: student.id } });
+      await tx.leaderboardPoints.deleteMany({ where: { studentId: student.id } });
       await tx.assessmentCompletion.deleteMany({ where: { studentId: student.id } });
       await tx.student.update({ where: { id: student.id }, data: { fullName: "Former user", email: gone, imageUrl: null } });
     }
