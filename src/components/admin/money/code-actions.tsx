@@ -17,7 +17,7 @@ import { adminReactivateDiscountCode, adminSetUsageCap, adminUpdateDiscountCode 
 import { ActionDialog } from "../action-dialog";
 import { actionOutcome } from "../action-result";
 import { percentToBps } from "./books-labels";
-import { meterLabel, readCap, readLimit, type Meter } from "./invoice-labels";
+import { capWords, METER_LABEL, meterLabel, readLimit, readMeterCap, type Meter } from "./invoice-labels";
 import { randToCents } from "./money-labels";
 
 const small = (icon: React.ReactNode, text: string) => (
@@ -128,37 +128,59 @@ export function ReactivateDiscountCode({ code }: { code: { id: string; code: str
   );
 }
 
-export function SetUsageCap({ workspace, cap }: { workspace: { id: string; name: string }; cap: { meter: Meter; limitQuantity: number | null; hardStop: boolean; unit: string } }) {
-  const [limit, setLimit] = React.useState(cap.limitQuantity === null ? "" : String(cap.limitQuantity));
+export function SetUsageCap({ workspace, cap }: { workspace: { id: string; name: string }; cap: { meter: Meter; limitQuantity: number | null; hardStop: boolean; until: string | null } }) {
+  const spend = cap.meter === "AI_SPEND_CENTS";
+  const shown = (n: number | null) => (n === null ? "" : spend ? (n / 100).toFixed(2) : String(n));
+  const [limit, setLimit] = React.useState(shown(cap.limitQuantity));
   const [hardStop, setHardStop] = React.useState(cap.hardStop);
-  const read = readCap(limit);
-  const words = (n: number | null, stop: boolean) => (n === null ? "no cap" : `${n.toLocaleString("en-ZA")} ${cap.unit}, ${stop ? "stops at the cap" : "warns at the cap"}`);
+  const [until, setUntil] = React.useState(cap.until ? cap.until.slice(0, 10) : "");
+  const read = readMeterCap(cap.meter, limit);
+  const words = (n: number | null, stop: boolean, end: string) => (n === null ? "no cap from Nexa" : `${capWords(cap.meter, n)}, ${stop ? "stops" : "warns"} at the cap${end ? `, until ${end}` : ""}`);
+  const today = new Date().toISOString().slice(0, 10);
   return (
     <ActionDialog
       trigger={small(<Gauge aria-hidden className="size-4" />, "Set cap")}
       title={`${meterLabel(cap.meter)} cap for ${workspace.name}`}
-      description="Overrides the workspace's own cap for this service. A warning cap only alerts; a stopping cap blocks more use until the next billing period."
+      description="Nexa's cap replaces the workspace's own for this service, even while billing is off. A warning cap only alerts; a stopping cap blocks more use until the next billing period. Leave the amount empty to remove Nexa's cap."
       submitLabel="Save cap"
-      previewKey={`${limit}:${hardStop}`}
+      previewKey={`${limit}:${hardStop}:${until}`}
       fields={
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1">
-            <Label htmlFor={`cap-${cap.meter}`}>Cap, in {cap.unit} (empty: no cap)</Label>
-            <Input id={`cap-${cap.meter}`} inputMode="numeric" value={limit} onChange={(e) => setLimit(e.target.value)} />
+            <Label htmlFor={`cap-${cap.meter}`}>{spend ? "Cap per billing period, in rand" : `Cap, in ${METER_LABEL[cap.meter].unit}`} (empty: no cap)</Label>
+            <Input id={`cap-${cap.meter}`} inputMode={spend ? "decimal" : "numeric"} value={limit} onChange={(e) => setLimit(e.target.value)} />
+            {cap.meter === "STORAGE_MB" ? <p className="text-muted-foreground text-xs">Storage isn&apos;t measured yet, so only a cap of 0 has an effect: it stops uploads.</p> : null}
           </div>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={hardStop} onChange={(e) => setHardStop(e.target.checked)} /> Stop use at the cap
           </label>
+          <div className="flex flex-col gap-1">
+            <Label htmlFor={`cap-until-${cap.meter}`}>Last day (empty: until changed)</Label>
+            <Input id={`cap-until-${cap.meter}`} type="date" min={today} value={until} onChange={(e) => setUntil(e.target.value)} />
+          </div>
         </div>
       }
       loadPreview={async () => {
         if ("error" in read) return { error: read.error };
-        const before = words(cap.limitQuantity, cap.hardStop);
-        const after = words(read.value, hardStop);
+        if (until && until < today) return { error: "Pick a last day from today on." };
+        const before = words(cap.limitQuantity, cap.hardStop, cap.until ? cap.until.slice(0, 10) : "");
+        const after = words(read.value, hardStop, read.value === null ? "" : until);
         if (before === after) return { error: "Nothing has changed yet." };
-        return { changes: [{ label: meterLabel(cap.meter), before, after }], undoable: true, undoHint: "Set it back here.", warnings: read.value !== null && hardStop ? ["People in this workspace are blocked once the cap is reached."] : [] };
+        return {
+          changes: [{ label: meterLabel(cap.meter), before, after }],
+          undoable: true,
+          undoHint: "Set it back here. After the last day, the workspace's own cap applies again.",
+          warnings: read.value !== null && hardStop ? ["People in this workspace are blocked once the cap is reached."] : [],
+        };
       }}
-      run={async (reason) => ("error" in read ? { error: read.error } : actionOutcome(await adminSetUsageCap({ workspaceId: workspace.id, meter: cap.meter, limitQuantity: read.value, hardStop, reason }), "Cap saved."))}
+      run={async (reason) =>
+        "error" in read
+          ? { error: read.error }
+          : actionOutcome(
+              await adminSetUsageCap({ workspaceId: workspace.id, meter: cap.meter, limitQuantity: read.value, hardStop, until: until && read.value !== null ? `${until}T23:59:59+02:00` : null, reason }),
+              "Cap saved.",
+            )
+      }
     />
   );
 }

@@ -12,7 +12,6 @@ import { StatusChip } from "@/components/shell/status-chip";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PropertyList, PropertyRow } from "@/components/ui/property-list";
 import type {
-  adminGetPlatformInvoice,
   adminGetWorkspaceBilling,
   adminListDiscountCodes,
   adminRetentionPreview,
@@ -20,16 +19,14 @@ import type {
 import { formatDate, type DateContext } from "@/lib/datetime";
 
 import { codeStatus, discountLabel, retentionSummary } from "../lib/admin-billing-ui";
-import { STATE_CHIP, TIER_LABEL, formatRand, invoiceChip, paymentLabel, type InvoicePayment } from "../lib/billing-ui";
+import { STATE_CHIP, TIER_LABEL, formatRand, invoiceChip } from "../lib/billing-ui";
 import { adminBillingRoutes } from "./admin-billing";
 import { EditDiscountCode, ReactivateDiscountCode } from "@/components/admin/money/code-actions";
-import { CourseTierOverride, DeactivateCodeButton, InvoiceActions, RefundButton } from "./admin-billing-dialogs";
+import { CourseTierOverride, DeactivateCodeButton } from "./admin-billing-dialogs";
 import { WorkspaceActions } from "./admin-workspace-actions";
-import { InvoiceLines } from "./billing-payments";
 import { TeachingOnButton } from "./teaching-switch";
 
 export type AdminWorkspace = Awaited<ReturnType<typeof adminGetWorkspaceBilling>>;
-export type AdminInvoice = Awaited<ReturnType<typeof adminGetPlatformInvoice>>;
 export type AdminCodeList = Awaited<ReturnType<typeof adminListDiscountCodes>>;
 export type RetentionPreview = Awaited<ReturnType<typeof adminRetentionPreview>>;
 
@@ -177,83 +174,6 @@ export function WorkspaceDetail({ ws, ctx, canOverride }: { ws: AdminWorkspace; 
 }
 
 /* ───── One invoice ───── */
-
-export function AdminInvoiceDetail({
-  invoice: inv,
-  workspaceName,
-  ctx,
-  canOverride,
-  canRefund = false,
-}: {
-  invoice: AdminInvoice;
-  workspaceName: string;
-  ctx: DateContext;
-  canOverride: boolean;
-  /** admin.refund (Finance, Super admin). */
-  canRefund?: boolean;
-}) {
-  const d = days(ctx);
-  const chip = invoiceChip(inv.status, inv.paidAt ? d.short(inv.paidAt) : null);
-  return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-muted-foreground text-sm">
-          <Link href={adminBillingRoutes.workspace(inv.workspaceId)} className="text-foreground underline-offset-2 hover:underline">
-            {workspaceName}
-          </Link>{" "}
-          · {d.period(inv.periodStart, inv.periodEnd)} · issued {d.long(inv.issuedAt)}
-        </p>
-        <span className="flex items-center gap-3">
-          <StatusChip tone={chip.tone}>{chip.label}</StatusChip>
-          {inv.pdfUrl ? (
-            <a href={inv.pdfUrl} target="_blank" rel="noreferrer" className="text-muted-foreground hover:text-foreground text-sm underline underline-offset-2">
-              PDF
-            </a>
-          ) : null}
-          {canOverride && inv.status === "OPEN" ? <InvoiceActions invoice={inv} /> : null}
-        </span>
-      </div>
-
-      <InvoiceLines lines={inv.lines} totalCents={inv.totalCents} />
-
-      <section aria-labelledby="payments-heading" className="space-y-2">
-        <h2 id="payments-heading" className="text-foreground text-sm font-semibold">
-          Payments
-        </h2>
-        {inv.payments.length === 0 ? (
-          <p className="text-muted-foreground text-sm">No payment yet.</p>
-        ) : (
-          <ul className="divide-border divide-y text-sm">
-            {inv.payments.map((p, i) => {
-              // A types the admin payment status as a string; the values are InvoicePayment's.
-              const label = paymentLabel(p as InvoicePayment);
-              const refunded = p.via === "CARD" && p.paymentId && p.refundableCents < p.amountCents && p.status !== "FAILED";
-              return (
-                <li key={p.paymentId ?? i} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
-                  <span className="flex flex-wrap items-center gap-3">
-                    <span className="text-muted-foreground tabular-nums">{d.long(p.at)}</span>
-                    <StatusChip tone={label.tone}>{label.label}</StatusChip>
-                    {refunded ? (
-                      <span className="text-muted-foreground text-xs">{formatRand(p.amountCents - p.refundableCents)} refunded</span>
-                    ) : null}
-                  </span>
-                  <span className="flex items-center gap-2">
-                    <span className="tabular-nums">{formatRand(p.amountCents)}</span>
-                    {canRefund && p.paymentId && p.refundableCents > 0 ? (
-                      <RefundButton payment={{ paymentId: p.paymentId, refundableCents: p.refundableCents }} invoiceNumber={inv.number} />
-                    ) : null}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
-    </div>
-  );
-}
-
-/* ───── Discount codes ───── */
 
 export function DiscountCodeTable({
   list,

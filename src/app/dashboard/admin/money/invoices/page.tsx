@@ -60,8 +60,7 @@ export default async function PlatformInvoicesPage({ searchParams }: { searchPar
     const late = r.balanceCents > 0 && new Date(r.dueAt).getTime() < now;
     return {
       id: r.id,
-      // A draft has no invoice page yet; act on it from this row.
-      href: r.status === "DRAFT" ? undefined : adminRoutes.invoice(r.id),
+      href: adminRoutes.invoice(r.id),
       tone: r.status === "VOID" ? "muted" : late ? "danger" : undefined,
       cells: [
         <span key="n" className="font-mono text-xs">{r.number}</span>,

@@ -8,6 +8,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { VoidOffsitePayment } from "@/components/admin/money/invoice-actions";
 import { AdminFrame } from "@/components/admin/admin-frame";
 import { AuditTimeline, toAuditEntry } from "@/components/admin/audit-timeline";
 import { MiniTable } from "@/components/admin/mini-table";
@@ -122,13 +123,13 @@ export default async function FeeInvoicePage({ params }: { params: Promise<{ id:
       <PageSection title="Paid outside Nexa" description="Cash, EFT or other payments the workspace recorded by hand.">
         <MiniTable
           label="Paid outside Nexa"
-          headers={["Received", "Method", "Amount", "Reference", "Note", "State"]}
+          headers={["Received", "Method", "Amount", "Reference", "Note", "State", ""]}
           align={[undefined, undefined, "right"]}
           empty="None recorded."
           rows={inv.offsitePayments.map((o) => ({
             key: o.id,
             muted: Boolean(o.voidedAt),
-            cells: [<Day key="d" iso={o.receivedOn} ctx={ctx} />, String(o.method).toLowerCase(), <Rand key="a" cents={o.amountCents} />, o.reference ?? "—", o.note ?? "—", o.voidedAt ? `Voided: ${o.voidReason ?? ""}` : "Counts"],
+            cells: [<Day key="d" iso={o.receivedOn} ctx={ctx} />, String(o.method).toLowerCase(), <Rand key="a" cents={o.amountCents} />, o.reference ?? "—", o.note ?? "—", o.voidedAt ? `Voided: ${o.voidReason ?? ""}` : "Counts", perms.money && !o.voidedAt ? <VoidOffsitePayment key="v" payment={{ id: o.id, amountCents: o.amountCents, receivedOn: o.receivedOn.slice(0, 10), method: String(o.method) }} invoiceNumber={inv.number} /> : null],
           }))}
         />
       </PageSection>

@@ -15,7 +15,9 @@ import { canSubmit, confirmMatches, reasonProblem, undoLine, type ActionPreview 
 import { attentionItems, type PlatformKpis } from "../src/components/admin/home-rules";
 import { minutesLeft } from "../src/components/admin/impersonation-time";
 import { SETTLEMENT_FILTERS, bpsPercent, closeBlocker, dayBefore, isVatNumber, monthsBetween, percentToBps } from "../src/components/admin/money/books-labels";
-import { emptyLine, invoiceActionsFor, linesTotal, meterLabel, readCap, readLimit, readLines } from "../src/components/admin/money/invoice-labels";
+import { capWords, editBlocker, emptyLine, invoiceActionsFor, linesToDrafts, linesTotal, meterLabel, readCap, readLimit, readLines, readMeterCap } from "../src/components/admin/money/invoice-labels";
+import { aiFeatureLabel, compactCount, usd } from "../src/components/admin/ops/ai-labels";
+import { flagState, rolloutToBps } from "../src/components/admin/ops/flag-labels";
 import { DUNNING_FILTERS, PLATFORM_INVOICE_FILTERS, RECONCILE_PROBLEM, daysPastDue, endOfDay, fillBuckets, moneyExportHref, randToCents, saBucket, statusOf, yesNo } from "../src/components/admin/money/money-labels";
 import { scheduleWords, untilExclusive, waitWords } from "../src/components/admin/ops/ops-labels";
 import { ACCOUNT_TABS, ADMIN_SECTIONS, adminPaletteLinks, adminRoutes, adminSectionFor, pickTab } from "../src/components/admin/routes";
@@ -203,8 +205,8 @@ check(
   readLines([{ description: " Set-up ", quantity: "2", unitRand: "R250", kind: "ADDON" }, emptyLine()]),
   { lines: [{ description: "Set-up", quantity: 2, unitPriceCents: 25000, kind: "ADDON" }] },
 );
-check("a line without a price says which", readLines([{ description: "a", quantity: "1", unitRand: "x", kind: "" }]), { error: "Line 1's price must be an amount in rand, like 250 or 250.00." });
-check("a zero quantity is refused", "error" in readLines([{ description: "a", quantity: "0", unitRand: "1", kind: "" }]), true);
+check("a line without a price says which", readLines([{ description: "a", quantity: "1", unitRand: "x", kind: "ADDON" }]), { error: "Line 1's price must be an amount in rand, like 250 or 250.00." });
+check("a zero quantity is refused", "error" in readLines([{ description: "a", quantity: "0", unitRand: "1", kind: "ADDON" }]), true);
 check("lines total", linesTotal([{ description: "a", quantity: 2, unitPriceCents: 250 }, { description: "b", quantity: 1, unitPriceCents: 100 }]), 600);
 check(
   "invoice actions by status",
@@ -214,6 +216,37 @@ check(
 check("cap: empty is no cap, words refused", [readCap(""), readCap("1 000"), readCap("abc"), readCap("20000000")], [{ value: null }, { value: 1000 }, { error: "Enter a whole number, or leave it empty for no cap." }, { error: "At most 10 000 000." }]);
 check("limit: zero refused, empty is none", [readLimit(""), readLimit("5"), "error" in readLimit("0")], [{ value: null }, { value: 5 }, true]);
 check("meter in words", [meterLabel("AI_MARKS"), meterLabel("NEW_METER")], ["AI marking", "NEW_METER"]);
+
+// --- Invoice page, caps, flags and AI (batch 4) ----------------------------
+check(
+  "only console lines are editable drafts",
+  linesToDrafts([{ kind: "ADDON", description: "Help", quantity: 2, unitPriceCents: 12345 }, { kind: "VAT", description: "VAT 15%", quantity: 1, unitPriceCents: 100 }]),
+  [{ description: "Help", quantity: "2", unitRand: "123.45", kind: "ADDON" }],
+);
+check(
+  "edit blocker: renewal, closed month, paid, fine",
+  [
+    editBlocker({ consoleMade: false, status: "OPEN", periodClosed: false, paidCents: 0 }) !== null,
+    editBlocker({ consoleMade: true, status: "OPEN", periodClosed: true, paidCents: 0 }),
+    editBlocker({ consoleMade: true, status: "OPEN", periodClosed: false, paidCents: 100 }),
+    editBlocker({ consoleMade: true, status: "DRAFT", periodClosed: false, paidCents: 0 }),
+  ],
+  [true, "Its month is closed; issue a credit note instead.", "It has a payment; refund or void that first.", null],
+);
+check("AI spend cap is typed in rand", [readMeterCap("AI_SPEND_CENTS", "500"), readMeterCap("AI_SPEND_CENTS", ""), readMeterCap("AI_MARKS", "500")], [{ value: 50000 }, { value: null }, { value: 500 }]);
+check("cap in words", [capWords("AI_SPEND_CENTS", 50000).startsWith("R500"), capWords("AI_MARKS", 1200), capWords("AI_MARKS", null)], [true, `${(1200).toLocaleString("en-ZA")} marks`, "No cap"]);
+check(
+  "flag state",
+  [flagState({ killed: true, rolloutBps: 10000, exists: true }).label, flagState({ killed: false, rolloutBps: 2500, exists: true }).label, flagState({ killed: false, rolloutBps: 0, exists: false }).label],
+  ["Off everywhere", "On for 25% of workspaces", "On everywhere"],
+);
+check("rollout to bps", [rolloutToBps("25"), rolloutToBps("12,5%"), rolloutToBps("101"), rolloutToBps("x")], [2500, 1250, null, null]);
+check("dollars from micro-USD", [usd(1_234_567), usd(5_000), usd(0)], ["$1.23", "<$0.01", "$0.00"]);
+check("AI feature in words", [aiFeatureLabel("ai-assist:lesson_plan"), aiFeatureLabel("ai-marking"), aiFeatureLabel("other")], ["AI help: lesson plan", "AI marking", "other"]);
+check("compact counts", [compactCount(950), compactCount(12_400), compactCount(2_340_000)], [(950).toLocaleString("en-ZA"), "12k", "2.3M"]);
+check("home flags AI caps reached", attentionItems({ ...zero, aiCapsReached: 2 }).map((a) => a.href), [adminRoutes.aiUsage]);
+check("ops pages for flags and AI sit in Operations", [adminSectionFor("/dashboard/admin/ops/flags/ai-marking")?.key, adminSectionFor("/dashboard/admin/ops/ai")?.key], ["ops", "ops"]);
+check("an invoice page sits in Money", adminSectionFor(adminRoutes.invoice("x"))?.key, "money");
 
 console.log(failures ? `\n${failures} FAILED` : "\nALL PASS");
 process.exit(failures ? 1 : 0);

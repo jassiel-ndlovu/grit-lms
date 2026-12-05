@@ -3,7 +3,7 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
-## 2026-12-05 Nexa admin console, batches 1 to 3 and money actions, `revamp/b-admin-console`
+## 2026-12-05 Nexa admin console, batches 1 to 4 and money actions, `revamp/b-admin-console`
 
 Built against A's `contracts/admin.md` Draft 2 and A's batch 2 (8.1, 8.2a). The branch merges A's `revamp/a-admin-console` (money and ops actions, the CSV route, migration 48) `revamp/a-admin-security` (#298: staff roles, approvals, admin sign-in rules) and `revamp/a-admin-books` (#299: the books, migration 50), all now merged into main. No migration of B's own, no env vars, no new packages. All in B's paths.
 
@@ -54,16 +54,22 @@ Done:
   - issue a draft, email an invoice, and void-and-re-issue (typed invoice number), from the Platform invoices rows and the invoice page. Draft rows don't link to an invoice page, which hides drafts;
   - discount codes: edit (description, last day, uses allowed, and the value while unused) and turn back on;
   - a workspace's Usage and caps tab lists every metered service, with Set cap (empty means no cap; warn or stop).
+- **Usage** (A's batch 4, #300, admin.md 8.11a, merged into main):
+  - a platform invoice's own console page, `/dashboard/admin/money/invoices/[id]` (drafts included): lines, card payments with refunds, payments outside Nexa with void, credit notes with void, and edit for console-made unpaid invoices in an open month. The old `/dashboard/admin/billing/invoices/[id]` redirects there, and `AdminInvoiceDetail` is gone. Fee invoices' outside payments can be voided too;
+  - usage caps add AI spend (in rand), a last day, and which cap applies; storage says it isn't measured yet;
+  - Feature flags (`/ops/flags` and `/ops/flags/[key]`): state, rollout and note, a quick switch-off with a reason but no typed confirmation, and per-workspace overrides;
+  - AI usage (`/ops/ai`): by workspace, feature, model or day (a column chart by day), top spenders against their caps, the rand rate and daily alert, CSV `ai-usage`;
+  - the home page shows today's AI cost and workspaces at their AI spend cap.
 - `scripts/check-admin-ui.ts` covers URL filters, CSV escaping, the dialog rules, A's result codes, routes, palette links and the home list. `check-shell-nav.ts` is updated.
 
 Not done (next batches):
-- **Still waiting on a read from A:** editing a console-made invoice's lines, voiding a credit note and voiding an offsite payment. The invoice read hides drafts and gives no ids for credit notes or offsite payments; asked A for `adminGetPlatformInvoiceDetail`. A discount code on a new invoice also waits for a code picker.
-- **Extra scope the owner added on 5 Dec:** workspace caps panel, feature flags, announcements (shell banner), abuse and rate limits, AI usage, data requests, retention and legal holds, support inbox timers. Each needs A's actions first.
+- A discount code on a new one-off invoice waits for a code picker.
+- **Extra scope the owner added on 5 Dec:** workspace caps panel, announcements (shell banner), abuse and rate limits, data requests, retention and legal holds, support inbox timers. Each needs A's actions first.
 - Batches 2 and 3 checked on the branch Preview too: Approvals, Staff, Revenue, Settlement checks, Aging (platform and fees), Closed months, VAT and numbering, the home page and a workspace's invoice details dialog (opened, not saved). Filter selects now name the page's default instead of "All", and the sign-in form explains an admin-session sign-out.
 - Checked on the branch Preview (signed in as a Nexa admin): every console list, the account and workspace pages with all tabs, fee invoice and payment pages, revenue charts, and a fee invoice dialog opened without submitting. Not tried there: submitting any action or CSV export, since each writes an audit row to the Preview database.
 
 Blocked on the other agent:
-- None: A's backend PRs #296, #298 and #299 are merged into main, and this branch has merged main.
+- None: A's #296, #298, #299 and #300 are merged into main.
 
 Questions for the owner: none yet. Checking the pages on the branch Preview needs you to sign in as a Nexa admin.
 

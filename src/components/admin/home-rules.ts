@@ -21,6 +21,10 @@ export interface PlatformKpis {
   jobFailures24h: number;
   webhookFailures24h: number;
   providerEventFailures24h: number;
+  /** Today's AI cost in micro-USD (admin.md 8.11a). */
+  aiCostTodayMicroUsd?: number;
+  /** Workspaces at their AI spend cap. */
+  aiCapsReached?: number;
 }
 
 export interface AttentionItem {
@@ -43,6 +47,7 @@ export function attentionItems(k: PlatformKpis, more: { pendingApprovals?: numbe
   if (k.jobFailures24h) out.push({ key: "jobs", tone: "danger", label: `${plural(k.jobFailures24h, "scheduled job", "scheduled jobs")} failed today`, href: `${adminRoutes.jobs}?ok=no` });
   if (k.emailFailures24h) out.push({ key: "email", tone: "danger", label: `${plural(k.emailFailures24h, "email", "emails")} failed to send today`, href: `${adminRoutes.emails}?status=FAILED` });
   if (k.webhookFailures24h) out.push({ key: "webhooks", tone: "warning", label: `${plural(k.webhookFailures24h, "webhook delivery", "webhook deliveries")} failed today`, href: `${adminRoutes.webhooks}?status=FAILED` });
+  if (k.aiCapsReached) out.push({ key: "aicaps", tone: "warning", label: `${plural(k.aiCapsReached, "workspace has", "workspaces have")} reached its AI spend cap`, href: adminRoutes.aiUsage });
   const pastDue = k.workspacesByState.PAST_DUE ?? 0;
   if (pastDue) out.push({ key: "pastdue", tone: "warning", label: `${plural(pastDue, "workspace is", "workspaces are")} past due`, href: `${adminRoutes.workspaces}?state=PAST_DUE` });
   if (k.openSupportQueries) out.push({ key: "support", tone: "warning", label: `${plural(k.openSupportQueries, "support query is", "support queries are")} open`, href: adminRoutes.support });

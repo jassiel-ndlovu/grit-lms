@@ -26,7 +26,8 @@ import { adminGetWorkspace } from "@/features/admin/console/account-queries";
 import { EditWorkspaceTaxDetails } from "@/components/admin/money/books-actions";
 import { SetUsageCap } from "@/components/admin/money/code-actions";
 import { CreatePlatformInvoice } from "@/components/admin/money/invoice-actions";
-import { METER_LABEL, METERS } from "@/components/admin/money/invoice-labels";
+import { capWords, METER_LABEL, METERS } from "@/components/admin/money/invoice-labels";
+import { Day } from "@/components/admin/money/money-bits";
 import { WorkspaceDetail } from "@/features/courses/components/admin-billing-detail";
 import { WorkspaceActions } from "@/features/courses/components/admin-workspace-actions";
 import { formatRand, type BillingState } from "@/features/courses/lib/billing-ui";
@@ -195,24 +196,27 @@ export default async function AdminWorkspacePage({ params, searchParams }: { par
       ) : null}
 
       {tab === "usage" ? (
-        <PageSection title="Usage and caps" description="This billing period's use of each metered service, against the cap.">
+        <PageSection title="Usage and caps" description="This billing period's use of each metered service, against the cap that applies. A cap from Nexa replaces the workspace's own until its last day.">
           <MiniTable
             label="Usage caps"
-            headers={["Service", "Used", "Cap", "At the cap", "Set by", ""]}
+            headers={["Service", "Used", "Cap that applies", "At the cap", "Set by", "Until", ""]}
             align={[undefined, "right", "right"]}
             empty="No services are metered."
             rows={METERS.map((m) => {
-              const c = ws.usageCaps.find((x) => x.meter === m);
-              const unit = METER_LABEL[m].unit;
+              const caps = ws.usageCaps.filter((x) => x.meter === m);
+              const applying = caps.find((x) => x.applies);
+              const nexa = caps.find((x) => x.source === "ADMIN");
+              const used = caps[0]?.usedThisPeriod;
               return {
                 key: m,
                 cells: [
                   METER_LABEL[m].label,
-                  c ? `${c.usedThisPeriod.toLocaleString("en-ZA")} ${unit}` : "—",
-                  c && c.limitQuantity !== null ? `${c.limitQuantity.toLocaleString("en-ZA")} ${unit}` : "No cap",
-                  c && c.limitQuantity !== null ? (c.hardStop ? "Stops" : "Warns") : "—",
-                  c ? (c.source === "ADMIN" ? "Nexa" : c.source === "TRIAL" ? "Trial limit" : "The workspace") : "—",
-                  perms.money ? <SetUsageCap key="a" workspace={{ id: w.id, name: w.name }} cap={{ meter: m, limitQuantity: c?.limitQuantity ?? null, hardStop: c?.hardStop ?? false, unit }} /> : null,
+                  m === "STORAGE_MB" ? "Not measured" : used === undefined ? "—" : capWords(m, used).replace(/^No cap$/, "0"),
+                  applying ? capWords(m, applying.limitQuantity) : "No cap",
+                  applying && applying.limitQuantity !== null ? (applying.hardStop ? "Stops" : "Warns") : "—",
+                  applying ? (applying.source === "ADMIN" ? "Nexa" : applying.source === "TRIAL" ? "Trial limit" : "The workspace") : "—",
+                  applying?.until ? <Day key="u" iso={applying.until} ctx={ctx} /> : "—",
+                  perms.money ? <SetUsageCap key="a" workspace={{ id: w.id, name: w.name }} cap={{ meter: m, limitQuantity: nexa?.limitQuantity ?? null, hardStop: nexa?.hardStop ?? false, until: nexa?.until ?? null }} /> : null,
                 ],
               };
             })}

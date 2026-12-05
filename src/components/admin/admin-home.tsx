@@ -16,6 +16,7 @@ import { adminPendingApprovalCount } from "@/features/admin/console/staff-querie
 import { formatRand } from "@/features/courses/lib/billing-ui";
 
 import { KIND_LABEL, ACCOUNT_KINDS } from "./accounts/account-labels";
+import { usd } from "./ops/ai-labels";
 import { attentionItems, type PlatformKpis } from "./home-rules";
 import { enforceAdminSignIn } from "./require-admin";
 import { adminRoutes } from "./routes";
@@ -128,6 +129,8 @@ export async function AdminHome({ firstName }: { firstName: string }) {
           <Tile label="Jobs failed, 24 h" value={n(k.jobFailures24h)} href={`${adminRoutes.jobs}?ok=no`} tone={k.jobFailures24h ? "danger" : undefined} />
           <Tile label="Webhooks failed, 24 h" value={n(k.webhookFailures24h)} href={`${adminRoutes.webhooks}?status=FAILED`} tone={k.webhookFailures24h ? "danger" : undefined} />
           <Tile label="Payment events failed, 24 h" value={n(k.providerEventFailures24h)} href={`${adminRoutes.events}?status=FAILED`} tone={k.providerEventFailures24h ? "danger" : undefined} />
+          <Tile label="AI cost today" value={usd(k.aiCostTodayMicroUsd ?? 0)} href={`${adminRoutes.aiUsage}?groupBy=day`} />
+          <Tile label="At their AI spend cap" value={n(k.aiCapsReached ?? 0)} href={adminRoutes.aiUsage} tone={k.aiCapsReached ? "warning" : undefined} />
         </div>
       </PageSection>
     </PageFrame>
