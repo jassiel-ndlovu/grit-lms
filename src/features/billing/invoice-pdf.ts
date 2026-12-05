@@ -15,7 +15,11 @@ export type InvoicePdfData = {
   paidAt: Date | null;
   periodStart: Date;
   periodEnd: Date;
-  billTo: { name: string; legalName: string | null; vatNumber: string | null; email: string | null };
+  billTo: { name: string; legalName: string | null; vatNumber: string | null; email: string | null; address?: string | null };
+  /** Nexa's details as stored on the invoice when issued (contracts/admin.md 8.8). */
+  supplier?: { legalName: string | null; address: string | null; vatNumber: string | null } | null;
+  /** Issued while Nexa was VAT-registered: titled "Tax invoice". */
+  taxInvoice?: boolean;
   lines: Array<{ description: string; quantity: number; unitPriceCents: number; amountCents: number }>;
   subtotalCents: number;
   discountCents: number;
@@ -46,6 +50,11 @@ function safe(text: string): string {
   return text.replace(/[^\x20-\x7E -ÿ]/g, "?");
 }
 
+/** A multi-line address on one line, parts joined with commas. */
+function oneLine(text: string): string {
+  return text.split("\n").map((s) => s.trim()).filter(Boolean).join(", ");
+}
+
 /** Cuts text to fit `width`, adding an ellipsis. */
 function fit(text: string, font: PDFFont, size: number, width: number): string {
   let t = safe(text);
@@ -72,9 +81,15 @@ export async function renderInvoicePdf(d: InvoicePdfData): Promise<Uint8Array> {
 
   // Header
   text("Nexa LMS", M, 20, bold);
-  right(d.vatCents > 0 ? "TAX INVOICE" : "INVOICE", W - M, 14, bold, TERRACOTTA);
+  const taxInvoice = d.taxInvoice ?? d.vatCents > 0;
+  right(taxInvoice ? "TAX INVOICE" : "INVOICE", W - M, 14, bold, TERRACOTTA);
   y -= 16;
   text("nexa-lms.co.za  ·  support@nexa-lms.co.za", M, 9, regular, TAUPE);
+  for (const l of [d.supplier?.legalName, d.supplier?.address, d.supplier?.vatNumber ? `VAT ${d.supplier.vatNumber}` : null]) {
+    if (!l) continue;
+    y -= 12;
+    text(fit(oneLine(l), regular, 9, W / 2 - M), M, 9, regular, TAUPE);
+  }
   y -= 30;
 
   // Invoice facts and bill-to
@@ -95,7 +110,7 @@ export async function renderInvoicePdf(d: InvoicePdfData): Promise<Uint8Array> {
   const billX = W / 2 + 20;
   text("Bill to", billX, 9, bold, TAUPE);
   y -= 15;
-  for (const l of [d.billTo.legalName || d.billTo.name, d.billTo.legalName ? d.billTo.name : null, d.billTo.vatNumber ? `VAT ${d.billTo.vatNumber}` : null, d.billTo.email]) {
+  for (const l of [d.billTo.legalName || d.billTo.name, d.billTo.legalName ? d.billTo.name : null, d.billTo.address ? oneLine(d.billTo.address) : null, d.billTo.vatNumber ? `VAT ${d.billTo.vatNumber}` : null, d.billTo.email]) {
     if (!l) continue;
     text(fit(l, regular, 10, W - M - billX), billX, 10);
     y -= 15;
@@ -144,6 +159,6 @@ export async function renderInvoicePdf(d: InvoicePdfData): Promise<Uint8Array> {
   }
 
   y = M;
-  text(d.vatCents > 0 ? "Amounts in South African rand." : "Amounts in South African rand. Nexa is not registered for VAT; no VAT is charged.", M, 8, regular, TAUPE);
+  text(taxInvoice || d.vatCents > 0 ? "Amounts in South African rand." : "Amounts in South African rand. Nexa is not registered for VAT; no VAT is charged.", M, 8, regular, TAUPE);
   return pdf.save();
 }
