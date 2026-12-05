@@ -479,7 +479,7 @@ async function seed(password: string) {
             await prisma.questionGrade.create({ data: { questionId: m.leaf.id, testSubmissionId: sub.id, score: m.score, outOf: m.leaf.q.points, feedback: m.feedback ?? null } });
           }
         }
-        await prisma.grade.create({ data: { studentId: S[taker.k].studentId, courseId: spec.courseId, type: "TEST", title: spec.title, outOf: t.totalPoints, score, testSubmissionId: sub.id, createdAt: at(-taker.daysAgo + 2) } });
+        await prisma.grade.create({ data: { studentId: S[taker.k].studentId, courseId: spec.courseId, type: "TEST", title: spec.title, outOf: t.totalPoints, score, testSubmissionId: sub.id, createdAt: at(-taker.daysAgo + 2), updatedAt: at(-taker.daysAgo + 2) } });
       }
       subs.push({ k: taker.k, id: sub.id, score });
     }
@@ -610,7 +610,7 @@ async function seed(password: string) {
         data: { studentId: S[e.k].studentId, submissionId: a.id, submittedAt: at(spec.due - e.days, 18), attemptNumber: 1, status: e.mark !== undefined ? "GRADED" : e.late ? "LATE" : "SUBMITTED", feedback: e.feedback ?? "", fileUrl: [] },
       });
       if (e.mark !== undefined) {
-        await prisma.grade.create({ data: { studentId: S[e.k].studentId, courseId: spec.courseId, type: "SUBMISSION", title: spec.title, outOf: spec.points, score: e.mark, submissionEntryId: entry.id, createdAt: at(spec.due + 3) } });
+        await prisma.grade.create({ data: { studentId: S[e.k].studentId, courseId: spec.courseId, type: "SUBMISSION", title: spec.title, outOf: spec.points, score: e.mark, submissionEntryId: entry.id, createdAt: at(spec.due + 3), updatedAt: at(spec.due + 3) } });
       }
     }
     return a;
