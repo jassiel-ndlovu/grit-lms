@@ -257,7 +257,7 @@ export class PaystackProvider implements PaymentProvider {
   }
 
   async listTransactions(input: { from: Date; to: Date }) {
-    const out: Array<{ reference: string; status: string; amountCents: number }> = [];
+    const out: Array<{ reference: string; status: string; amountCents: number; feeCents: number | null; paidAt: Date | null }> = [];
     for (let page = 1; page <= 100; page++) {
       const q = new URLSearchParams({
         from: input.from.toISOString(),
@@ -265,8 +265,11 @@ export class PaystackProvider implements PaymentProvider {
         perPage: "100",
         page: String(page),
       });
-      const r = await this.call<Array<{ reference: string; status: string; amount: number }>>("GET", `/transaction?${q}`);
-      for (const t of r.data) out.push({ reference: t.reference, status: t.status, amountCents: t.amount });
+      const r = await this.call<Array<{ reference: string; status: string; amount: number; fees?: number | null; paid_at?: string | null; paidAt?: string | null }>>("GET", `/transaction?${q}`);
+      for (const t of r.data) {
+        const paid = t.paid_at ?? t.paidAt ?? null;
+        out.push({ reference: t.reference, status: t.status, amountCents: t.amount, feeCents: typeof t.fees === "number" ? t.fees : null, paidAt: paid ? new Date(paid) : null });
+      }
       const pageCount = Number(r.meta?.pageCount ?? 1);
       if (page >= pageCount || r.data.length === 0) break;
     }

@@ -13,6 +13,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 
 import { moneyClient, refundClient, type Admin } from "./console/client";
+import { assertPeriodOpen } from "./console/books-data";
 import { gatedAction } from "./console/gated";
 
 import { assertConfirm } from "./console/core";
@@ -56,10 +57,9 @@ export const adminVoidPlatformInvoice = moneyClient
   .schema(z.object({ invoiceId: id, note, confirm: z.string().max(120).optional() }))
   .action(async ({ parsedInput, ctx }) => {
     const a = actor(ctx as Ctx);
-    if (parsedInput.confirm !== undefined) {
-      const inv = await prisma.platformInvoice.findUnique({ where: { id: parsedInput.invoiceId }, select: { number: true } });
-      assertConfirm(parsedInput.confirm, inv?.number ?? "");
-    }
+    const inv = await prisma.platformInvoice.findUnique({ where: { id: parsedInput.invoiceId }, select: { number: true, issuedAt: true } });
+    if (parsedInput.confirm !== undefined) assertConfirm(parsedInput.confirm, inv?.number ?? "");
+    if (inv) await assertPeriodOpen(prisma, inv.issuedAt);
     return done(await o.voidPlatformInvoice(a, parsedInput));
   });
 
