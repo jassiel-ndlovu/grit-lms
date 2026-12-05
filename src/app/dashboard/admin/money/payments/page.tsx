@@ -5,6 +5,8 @@
  * `payments`, or `failed-payments`.
  */
 
+import Link from "next/link";
+
 import { AdminFrame } from "@/components/admin/admin-frame";
 import { AdminTable, type AdminColumn, type AdminRow } from "@/components/admin/admin-table";
 import { FilterBar } from "@/components/admin/filter-bar";
@@ -48,7 +50,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
       href: adminRoutes.payment(r.id),
       tone: r.status === "FAILED" ? "danger" : r.status === "ABANDONED" ? "muted" : undefined,
       cells: [
-        <span key="r" className="font-mono text-xs">{r.reference}</span>,
+        <Link key="r" className="font-mono text-xs hover:underline" href={adminRoutes.payment(r.id)}>{r.reference}</Link>,
         statusOf(PAYMENT_PURPOSE, r.purpose).label,
         <Chip key="s" table={PAYMENT_STATUS} value={r.status} />,
         <Rand key="a" cents={r.amountCents} />,

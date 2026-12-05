@@ -4,6 +4,8 @@
  * invoice page. CSV kind `fee-invoices`.
  */
 
+import Link from "next/link";
+
 import { AdminFrame } from "@/components/admin/admin-frame";
 import { AdminTable, type AdminColumn, type AdminRow } from "@/components/admin/admin-table";
 import { FilterBar } from "@/components/admin/filter-bar";
@@ -53,7 +55,7 @@ export default async function FeeInvoicesPage({ searchParams }: { searchParams: 
     href: adminRoutes.fee(r.id),
     tone: r.status === "VOID" ? "muted" : r.status === "OPEN" && new Date(r.dueAt).getTime() < now ? "danger" : undefined,
     cells: [
-      <span key="n" className="font-mono text-xs">{r.number}</span>,
+      <Link key="n" className="font-mono text-xs hover:underline" href={adminRoutes.fee(r.id)}>{r.number}</Link>,
       <WsLink key="w" ws={r.workspace} />,
       <PersonLink key="s" person={r.student} />,
       <PersonLink key="p" person={r.payer} />,

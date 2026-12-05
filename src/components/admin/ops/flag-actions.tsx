@@ -17,6 +17,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { adminSetAiAlertSettings, adminSetFlag, adminSetWorkspaceFlag } from "@/features/admin/console/usage-actions";
 
 import { ActionDialog } from "../action-dialog";
+import { zarRate } from "./ai-labels";
 import { actionOutcome } from "../action-result";
 import { flagState, rolloutToBps } from "./flag-labels";
 
@@ -150,7 +151,7 @@ export function EditAiAlertSettings({ settings }: { settings: { usdZarRate: numb
       loadPreview={async () => {
         if (problem) return { error: problem };
         const changes = [];
-        if (r !== settings.usdZarRate) changes.push({ label: "Rate", before: `R${settings.usdZarRate}`, after: `R${r}` });
+        if (r !== settings.usdZarRate) changes.push({ label: "Rate", before: zarRate(settings.usdZarRate), after: zarRate(r) });
         if (a !== settings.dailyPlatformAlertUsd) changes.push({ label: "Daily alert", before: settings.dailyPlatformAlertUsd === null ? "none" : `$${settings.dailyPlatformAlertUsd}`, after: a === null ? "none" : `$${a}` });
         if (!changes.length) return { error: "Nothing has changed yet." };
         return { changes, undoable: true, undoHint: "Change them back here.", warnings: r !== settings.usdZarRate ? ["AI spend caps count against the new rate from now on."] : [] };

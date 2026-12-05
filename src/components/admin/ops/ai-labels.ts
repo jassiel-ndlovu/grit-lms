@@ -34,3 +34,8 @@ export function compactCount(n: number): string {
   if (n >= 10_000) return `${Math.round(n / 1000)}k`;
   return n.toLocaleString("en-ZA");
 }
+
+/** A rand-per-dollar rate the way rand is written elsewhere: 18.5 → "R18,50". */
+export function zarRate(rate: number): string {
+  return `R${rate.toLocaleString("en-ZA", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
+}

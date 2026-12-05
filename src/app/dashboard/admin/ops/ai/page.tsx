@@ -14,7 +14,7 @@ import { FilterBar } from "@/components/admin/filter-bar";
 import { ColumnChart, type ColumnPoint } from "@/components/admin/money/column-chart";
 import { Day, IdFilterChips, Rand } from "@/components/admin/money/money-bits";
 import { fillBuckets, moneyExportHref } from "@/components/admin/money/money-labels";
-import { AI_FILTERS, AI_GROUPS, aiFeatureLabel, compactCount, usd } from "@/components/admin/ops/ai-labels";
+import { AI_FILTERS, AI_GROUPS, aiFeatureLabel, compactCount, usd, zarRate } from "@/components/admin/ops/ai-labels";
 import { EditAiAlertSettings } from "@/components/admin/ops/flag-actions";
 import { requireAdminPage } from "@/components/admin/require-admin";
 import { adminRoutes } from "@/components/admin/routes";
@@ -79,7 +79,7 @@ export default async function AiUsagePage({ searchParams }: { searchParams: Prom
   ];
 
   return (
-    <AdminFrame section="ops" crumbs={[{ label: "AI usage" }]} title="AI usage" description={`AI help and AI marking across Nexa, ${f.from || f.to ? "in the dates chosen" : "over the last 30 days"}. Cost in rand at R${settings.usdZarRate} to the dollar.`}>
+    <AdminFrame section="ops" crumbs={[{ label: "AI usage" }]} title="AI usage" description={`AI help and AI marking across Nexa, ${f.from || f.to ? "in the dates chosen" : "over the last 30 days"}. Cost in rand at ${zarRate(settings.usdZarRate)} to the dollar.`}>
       <FilterBar
         searchKey={null}
         selects={[{ key: "groupBy", label: "Group by", emptyLabel: AI_GROUPS.workspace, options: (["feature", "model", "day"] as const).map((g) => ({ value: g, label: AI_GROUPS[g] })) }]}
@@ -146,7 +146,7 @@ export default async function AiUsagePage({ searchParams }: { searchParams: Prom
 
       <PageSection title="Cost settings" actions={perms.pricing ? <EditAiAlertSettings settings={settings} /> : null} description={perms.pricing ? undefined : "Changing these needs the Finance or Super admin role."}>
         <p className="text-sm">
-          Rand per dollar: <span className="font-medium tabular-nums">R{settings.usdZarRate}</span>. Daily alert: {settings.dailyPlatformAlertUsd === null ? "none" : <span className="font-medium">${settings.dailyPlatformAlertUsd}</span>}.
+          Rand per dollar: <span className="font-medium tabular-nums">{zarRate(settings.usdZarRate)}</span>. Daily alert: {settings.dailyPlatformAlertUsd === null ? "none" : <span className="font-medium">${settings.dailyPlatformAlertUsd}</span>}.
           {settings.lastAlertOn ? <> Last raised <Day iso={String(settings.lastAlertOn)} ctx={ctx} />.</> : null}
         </p>
       </PageSection>

@@ -43,7 +43,7 @@ export default async function AgingPage({ searchParams }: { searchParams: Promis
     href: kind === "fees" ? adminRoutes.fee(x.id) : adminRoutes.invoice(x.id),
     tone: x.bucket === "90+" ? "danger" : undefined,
     cells: [
-      <span key="n" className="font-mono text-xs">{x.number}</span>,
+      <Link key="n" className="font-mono text-xs hover:underline" href={kind === "fees" ? adminRoutes.fee(x.id) : adminRoutes.invoice(x.id)}>{x.number}</Link>,
       <WsLink key="w" ws={{ id: x.workspaceId, name: x.workspaceName }} tab="billing" />,
       <Day key="d" iso={x.dueAt} ctx={ctx} />,
       <span key="p" className="tabular-nums">{x.daysPastDue}</span>,

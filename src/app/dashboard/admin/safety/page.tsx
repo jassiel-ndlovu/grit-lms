@@ -72,11 +72,11 @@ export default async function SignInsPage({ searchParams }: { searchParams: Prom
         <div className="grid gap-4 lg:grid-cols-2">
           <div>
             <p className="mb-1 text-sm font-medium">Sign-ups</p>
-            <ColumnChart label="Sign-ups per hour" points={points("signUps", "sign-ups")} />
+            <ColumnChart label="Sign-ups per hour" points={points("signUps", "sign-ups")} unit="count" />
           </div>
           <div>
             <p className="mb-1 text-sm font-medium">Failed sign-ins</p>
-            <ColumnChart label="Failed sign-ins per hour" points={points("failedSignIns", "failed sign-ins")} />
+            <ColumnChart label="Failed sign-ins per hour" points={points("failedSignIns", "failed sign-ins")} unit="count" />
           </div>
         </div>
       </PageSection>

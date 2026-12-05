@@ -47,7 +47,13 @@ export function compactRand(cents: number): string {
   return `R${Math.round(r).toLocaleString("en-ZA").replace(/ /g, " ")}`;
 }
 
-export function ColumnChart({ label, points, tick = compactRand }: { label: string; points: ColumnPoint[]; tick?: (v: number) => string }) {
+/**
+ * `unit` sets the axis: rand from cents (the default), or whole counts,
+ * whose gridlines stay on whole numbers. A string, not a formatter, so a
+ * server page can pass it.
+ */
+export function ColumnChart({ label, points, unit = "rand" }: { label: string; points: ColumnPoint[]; unit?: "rand" | "count" }) {
+  const tick = unit === "count" ? (v: number) => Math.round(v).toLocaleString("en-ZA") : compactRand;
   const box = React.useRef<HTMLDivElement>(null);
   const [width, setWidth] = React.useState(640);
   const [hover, setHover] = React.useState<number | null>(null);
@@ -62,13 +68,14 @@ export function ColumnChart({ label, points, tick = compactRand }: { label: stri
 
   if (!points.length) return <p className="text-muted-foreground text-sm">Nothing in this range.</p>;
 
-  const max = niceMax(Math.max(...points.map((p) => p.value)));
+  const top = niceMax(Math.max(...points.map((p) => p.value)));
+  const max = unit === "count" ? Math.max(2, Math.ceil(top / 2) * 2) : top;
   const plotW = width - PAD.left - PAD.right;
   const plotH = H - PAD.top - PAD.bottom;
   const slot = plotW / points.length;
   const col = Math.max(2, Math.min(MAX_COL, slot - 2));
   const y = (v: number) => PAD.top + plotH - (Math.max(0, v) / max) * plotH;
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => t * max);
+  const ticks = (unit === "count" ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1]).map((t) => t * max);
   // Thin the x labels so they never collide (about 40px each).
   const every = Math.max(1, Math.ceil(40 / slot));
   const last = points.length - 1;

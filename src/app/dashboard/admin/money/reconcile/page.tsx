@@ -5,6 +5,8 @@
  * `reconciliation`.
  */
 
+import Link from "next/link";
+
 import { AdminFrame } from "@/components/admin/admin-frame";
 import { AdminTable, type AdminColumn, type AdminRow } from "@/components/admin/admin-table";
 import { FilterBar } from "@/components/admin/filter-bar";
@@ -45,7 +47,7 @@ export default async function ReconcilePage({ searchParams }: { searchParams: Pr
       href: adminRoutes.payment(p.id),
       tone: r.problems.length ? "danger" : undefined,
       cells: [
-        <span key="r" className="font-mono text-xs">{p.reference}</span>,
+        <Link key="r" className="font-mono text-xs hover:underline" href={adminRoutes.payment(p.id)}>{p.reference}</Link>,
         statusOf(PAYMENT_PURPOSE, p.purpose).label,
         <Chip key="s" table={PAYMENT_STATUS} value={p.status} />,
         <Rand key="a" cents={p.amountCents} />,

@@ -5,6 +5,8 @@
  * actions. CSV kind `platform-invoices`.
  */
 
+import Link from "next/link";
+
 import { AdminFrame } from "@/components/admin/admin-frame";
 import { AdminTable, type AdminColumn, type AdminRow } from "@/components/admin/admin-table";
 import { FilterBar } from "@/components/admin/filter-bar";
@@ -63,7 +65,7 @@ export default async function PlatformInvoicesPage({ searchParams }: { searchPar
       href: adminRoutes.invoice(r.id),
       tone: r.status === "VOID" ? "muted" : late ? "danger" : undefined,
       cells: [
-        <span key="n" className="font-mono text-xs">{r.number}</span>,
+        <Link key="n" className="font-mono text-xs hover:underline" href={adminRoutes.invoice(r.id)}>{r.number}</Link>,
         <WsLink key="w" ws={r.workspace} tab="billing" />,
         <Chip key="s" table={PLATFORM_INVOICE_STATUS} value={r.status} />,
         <Rand key="t" cents={r.totalCents} />,
