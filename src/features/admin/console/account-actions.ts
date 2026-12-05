@@ -67,7 +67,7 @@ export const adminCreateAccount = writeClient
     const ACTION = "admin.user.create";
     type Result = { userId: string | null; signInCode: string | null; inviteSent: boolean };
     const prior = await priorResult<Result>(ACTION, p.requestId);
-    if (prior) return prior;
+    if (prior) return { ...prior, auditId: null };
     const now = new Date();
 
     if (p.kind === "student") {
@@ -133,8 +133,10 @@ export const adminCreateWorkspace = writeClient
     const admin = (ctx as { admin: Admin }).admin;
     const ACTION = "admin.workspace.create";
     type Result = { workspaceId: string; slug: string; ownerUserId: string; trialEndsAt: string | null };
+    type Out = Result & { signInCode: string | null; auditId: string | null };
     const prior = await priorResult<Result>(ACTION, p.requestId);
-    if (prior) return prior;
+    // A repeat never shows the sign-in code again: it was shown once.
+    if (prior) return { ...prior, signInCode: null, auditId: null } satisfies Out;
     if (!!p.ownerUserId === !!p.owner) throw new AdminError("INVALID", "Give either an existing owner or a new one");
     const now = new Date();
     let signInCode: string | null = null;
@@ -160,7 +162,7 @@ export const adminCreateWorkspace = writeClient
     const ws = await createWorkspaceFor({ ...owner, emailVerified: true }, { kind: p.kind, name: p.name, timezone: p.timezone, trial: p.startTrial ?? true }, now);
     const result: Result = { workspaceId: ws.workspaceId, slug: ws.slug, ownerUserId: owner.id, trialEndsAt: ws.trialEndsAt };
     const auditId = await prisma.$transaction((tx) => audit(tx, admin, { workspaceId: ws.workspaceId, action: ACTION, targetType: "Workspace", targetId: ws.workspaceId, reason: p.reason, requestId: p.requestId, extra: { kind: p.kind, newOwner: !p.ownerUserId }, result }));
-    return done({ ...result, signInCode, auditId });
+    return done<Out>({ ...result, signInCode, auditId });
   });
 
 export const adminInviteStaff = writeClient
@@ -170,7 +172,7 @@ export const adminInviteStaff = writeClient
     const ACTION = "admin.invite.create";
     type Result = { inviteId: string; expiresAt: string };
     const prior = await priorResult<Result>(ACTION, p.requestId);
-    if (prior) return prior;
+    if (prior) return { ...prior, auditId: null };
     await workspaceExists(p.workspaceId);
     const [r] = await createStaffInvitesFor({ userId: admin.userId, name: admin.name }, p.workspaceId, { emails: [p.email], role: p.role });
     if (r?.status === "ALREADY_MEMBER") throw new AdminError("CONFLICT", "They're already a member of that workspace");
