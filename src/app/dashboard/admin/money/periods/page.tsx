@@ -41,7 +41,7 @@ export default async function PeriodsPage({ searchParams }: { searchParams: Prom
       title="Closed months"
       description="Close a month once its books are done. Its invoices can then no longer be edited, re-issued or voided; corrections go on a credit note. Months are South African time."
     >
-      <FilterBar searchKey={null} selects={[{ key: "year", label: "Year", options: years.map((y) => ({ value: y, label: y })) }]} />
+      <FilterBar searchKey={null} selects={[{ key: "year", label: "Year", emptyLabel: String(thisYear), options: years.filter((y) => y !== String(thisYear)).map((y) => ({ value: y, label: y })) }]} />
 
       <PageSection title={`Months in ${year}`} description={perms.pricing ? undefined : "Closing a month needs the Finance or Super admin role; reopening needs Super admin."}>
         <MiniTable
