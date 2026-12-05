@@ -46,7 +46,13 @@ const EXPORTS: Record<string, (f: Filters) => Promise<unknown>> = {
 };
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-const BOOLS = new Set(["onlyMismatches", "overdue", "suspended"]);
+/** Filters that are booleans in the list queries; the URL sends "true" or "false". */
+const BOOLS = new Set(["onlyMismatches", "overdue", "suspended", "held", "active", "neverSignedIn", "emailVerified", "twoFactor"]);
+/** Filters that are arrays for these kinds; the URL sends one value or several, comma-separated. */
+const LISTS: Record<string, ReadonlySet<string>> = {
+  "platform-invoices": new Set(["status"]),
+  "fee-invoices": new Set(["status"]),
+};
 
 /** Flattens one level: nested objects become `parent.child` columns; arrays become JSON. */
 function flatten(row: Record<string, unknown>, prefix = ""): Record<string, unknown> {
@@ -74,7 +80,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ kind
   const filters: Record<string, unknown> = {};
   for (const [k, v] of req.nextUrl.searchParams) {
     if (k === "cursor" || k === "limit") continue;
-    filters[k] = BOOLS.has(k) ? v === "true" : v;
+    if (BOOLS.has(k)) filters[k] = v === "true";
+    else if (LISTS[kind]?.has(k)) filters[k] = v.split(",").map((x) => x.trim()).filter(Boolean);
+    else filters[k] = v;
   }
   let result: unknown;
   try {
