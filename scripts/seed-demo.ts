@@ -221,7 +221,7 @@ const MATHS_UNITS: Array<{ title: string; topic: string; lessons: Array<[string,
   {
     title: "Functions", topic: T("Functions"),
     lessons: [
-      ["Parabolas: $y = a(x - p)^2 + q$", "The turning point is $(p; q)$. If $a > 0$ the graph has a minimum; if $a < 0$, a maximum.\n\n**Sketch** $y = 2(x - 1)^2 - 8$: turning point $(1; -8)$, $x$-intercepts at $x = -1$ and $x = 3$."],
+      ["Parabolas in turning-point form", "For $y = a(x - p)^2 + q$, the turning point is $(p; q)$. If $a > 0$ the graph has a minimum; if $a < 0$, a maximum.\n\n**Sketch** $y = 2(x - 1)^2 - 8$: turning point $(1; -8)$, $x$-intercepts at $x = -1$ and $x = 3$."],
       ["Hyperbolas", "$y = \\frac{a}{x + p} + q$ has asymptotes $x = -p$ and $y = q$.\n\nThe axes of symmetry pass through the point where the asymptotes meet."],
       ["Exponential graphs", "$y = a \\cdot b^{x + p} + q$ has a horizontal asymptote $y = q$. When $b > 1$ the graph increases; when $0 < b < 1$ it decreases."],
     ],
