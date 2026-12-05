@@ -9,9 +9,10 @@
 
 import {
   accountStatus, adminLevelAllowed, assertConfirm, csvCell, customInvoiceTotals, decodeCursor, deletionDueAt, discountAllowedFor, discountEditProblem,
-  encodeCursor, feeInvoiceTotals, inputKeys, isConsoleInvoice, mrrSeries, nextConsoleInvoiceNumber, pageLimit, pageOf, reconcileProblems, refundAmount,
+  encodeCursor, feeInvoiceTotals, inputKeys, mrrSeries, pageLimit, pageOf, reconcileProblems, refundAmount,
   refundableCents, signCookieValue, suspensionActive, targetProblem, tierAddProblem, tierPriceConfirmToken, toCsv, unsignCookieValue, userConfirmToken,
 } from "../src/features/admin/console/core";
+import { nextInvoiceNumber } from "../src/features/payments/settlement-rules";
 
 let failures = 0;
 function check(name: string, got: unknown, want: unknown) {
@@ -80,10 +81,9 @@ throws("negative unit price", () => customInvoiceTotals({ lines: [{ description:
 throws("fractional cents", () => customInvoiceTotals({ lines: [{ description: "x", quantity: 1, unitPriceCents: 10.5 }], vatRateBps: null }), "INVALID");
 check("fee invoice totals", feeInvoiceTotals([{ quantity: 4, unitAmountCents: 25_000 }], 30_000), { subtotalCents: 100_000, discountCents: 30_000, totalCents: 70_000 });
 check("fee discount capped", feeInvoiceTotals([{ quantity: 1, unitAmountCents: 1_000 }], 5_000).totalCents, 0);
-check("first console number", nextConsoleInvoiceNumber(2026, null), "NXC-2026-000001");
-check("next console number", nextConsoleInvoiceNumber(2026, "NXC-2026-000041"), "NXC-2026-000042");
-check("new year restarts", nextConsoleInvoiceNumber(2027, "NXC-2026-000041"), "NXC-2027-000001");
-check("console invoice", [isConsoleInvoice("NXC-2026-000001"), isConsoleInvoice("NX-2026-000001")], [true, false]);
+check("first invoice number", nextInvoiceNumber(2026, null), "NX-2026-000001");
+check("next invoice number, no gap", nextInvoiceNumber(2026, "NX-2026-000041"), "NX-2026-000042");
+check("new year restarts", nextInvoiceNumber(2027, "NX-2026-000041"), "NX-2027-000001");
 check("refundable ignores failed", refundableCents(10_000, [{ amountCents: 3_000, status: "PROCESSED" }, { amountCents: 5_000, status: "FAILED" }, { amountCents: 1_000, status: "PENDING" }]), 6_000);
 check("full refund by default", refundAmount(undefined, 6_000), 6_000);
 throws("refund above refundable", () => refundAmount(6_001, 6_000), "INVALID");

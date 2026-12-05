@@ -460,6 +460,8 @@ model PlatformInvoice {
   id               String                @id @default(cuid())
   /// NX-2027-000123
   number           String                @unique
+  /// Made in the admin console (contracts/admin.md 4.2): paying it opens no billing period.
+  consoleMade      Boolean               @default(false)
   workspaceId      String
   opensPeriodStart DateTime
   /// The period billed in arrears, if any.

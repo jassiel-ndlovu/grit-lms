@@ -13,13 +13,14 @@ import { Prisma } from "@/generated/prisma";
 import { getBillingConfig } from "@/features/billing/data";
 import { dayLabel, queueBillingEmail } from "@/features/billing/emails";
 import * as fees from "@/features/payments/fees";
+import { nextInvoiceNumber } from "@/features/payments/settlement-rules";
 import { handleStoredPaymentEvent } from "@/features/payments/webhooks";
 import { prisma } from "@/lib/db";
 import { enqueueEmail, sendQueuedNow } from "@/lib/email/queue";
 
 import { audit, confirm, destructiveClient, id, isoDate, priorResult, reason, requestId, TX, writeClient, type Admin, type Tx } from "./client";
 import {
-  AdminError, assertConfirm, customInvoiceTotals, discountEditProblem, feeInvoiceTotals, isConsoleInvoice, nextConsoleInvoiceNumber, tierAddProblem, tierPriceConfirmToken,
+  AdminError, assertConfirm, customInvoiceTotals, discountEditProblem, feeInvoiceTotals, tierAddProblem, tierPriceConfirmToken,
 } from "./core";
 
 const cents = z.number().int().min(0).max(100_000_000);
@@ -88,14 +89,18 @@ export const adminReactivateDiscountCode = writeClient
 /* 4.2 Platform invoices                                                     */
 /* ------------------------------------------------------------------------- */
 
-/** Inserts with the next free NXC- number; retries when another invoice took it first. */
-async function withConsoleNumber<T>(at: Date, write: (tx: Tx, number: string) => Promise<T>): Promise<T> {
+/**
+ * Inserts with the next NX- number, in the same transaction as the invoice,
+ * so the sequence has no gaps (invoices are voided, never deleted). Retries
+ * when another invoice took the number first.
+ */
+async function withInvoiceNumber<T>(at: Date, write: (tx: Tx, number: string) => Promise<T>): Promise<T> {
   const year = at.getUTCFullYear();
   for (let attempt = 0; ; attempt++) {
     try {
       return await prisma.$transaction(async (tx) => {
-        const last = await tx.platformInvoice.findFirst({ where: { number: { startsWith: `NXC-${year}-` } }, orderBy: { number: "desc" }, select: { number: true } });
-        return write(tx, nextConsoleInvoiceNumber(year, last?.number ?? null));
+        const last = await tx.platformInvoice.findFirst({ where: { number: { startsWith: `NX-${year}-` } }, orderBy: { number: "desc" }, select: { number: true } });
+        return write(tx, nextInvoiceNumber(year, last?.number ?? null));
       }, TX);
     } catch (e) {
       const clash = e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002";
@@ -145,9 +150,9 @@ export const adminCreatePlatformInvoice = writeClient
     const dueAt = new Date(p.dueAt);
     if (dueAt < new Date(now.getTime() - 60_000)) throw new AdminError("INVALID", "The due date has passed");
     if (!(await prisma.workspace.count({ where: { id: p.workspaceId } }))) throw new AdminError("NOT_FOUND", "No such workspace");
-    const r = await withConsoleNumber(now, async (tx, number) => {
+    const r = await withInvoiceNumber(now, async (tx, number) => {
       const status = p.issue ? "OPEN" as const : "DRAFT" as const;
-      const inv = await tx.platformInvoice.create({ data: { number, workspaceId: p.workspaceId, opensPeriodStart: now, status, issuedAt: now, dueAt }, select: { id: true } });
+      const inv = await tx.platformInvoice.create({ data: { number, consoleMade: true, workspaceId: p.workspaceId, opensPeriodStart: now, status, issuedAt: now, dueAt }, select: { id: true } });
       const t = await writeConsoleLines(tx, inv.id, p.workspaceId, p);
       const result: Result = { id: inv.id, number, totalCents: t.totalCents, status };
       const auditId = await audit(tx, admin, { workspaceId: p.workspaceId, action: ACTION, targetType: "PlatformInvoice", targetId: inv.id, reason: p.reason, requestId: p.requestId, extra: { number, lines: p.lines.length, discountCodeId: p.discountCodeId ?? null }, result });
@@ -157,9 +162,9 @@ export const adminCreatePlatformInvoice = writeClient
   });
 
 async function editable(tx: Tx, invoiceId: string) {
-  const inv = await tx.platformInvoice.findUnique({ where: { id: invoiceId }, select: { id: true, number: true, workspaceId: true, status: true, dueAt: true, totalCents: true, lines: true } });
+  const inv = await tx.platformInvoice.findUnique({ where: { id: invoiceId }, select: { id: true, number: true, consoleMade: true, workspaceId: true, status: true, dueAt: true, totalCents: true, lines: true } });
   if (!inv) throw new AdminError("NOT_FOUND", "No such invoice");
-  if (!isConsoleInvoice(inv.number)) throw new AdminError("CONFLICT", "Only invoices made in the console can be edited; void and re-issue a renewal instead");
+  if (!inv.consoleMade) throw new AdminError("CONFLICT", "Only invoices made in the console can be edited; void and re-issue a renewal instead");
   if (inv.status !== "DRAFT" && inv.status !== "OPEN") throw new AdminError("CONFLICT", `It is ${inv.status}`);
   const [pay, off] = await Promise.all([
     tx.payment.count({ where: { platformInvoiceId: invoiceId, status: { in: ["PENDING", "SUCCEEDED", "PARTIALLY_REFUNDED"] } } }),
@@ -206,8 +211,8 @@ export const adminIssuePlatformInvoice = writeClient
 
 /**
  * Voids the invoice and issues an exact copy with a new number: same lines,
- * period, seat charges and credit notes. A renewal stays a renewal (NX-),
- * a console invoice stays NXC-.
+ * period, seat charges and credit notes, the next NX- number, and the same
+ * kind (a renewal stays a renewal, a console invoice stays one).
  */
 export const adminReissuePlatformInvoice = destructiveClient
   .schema(z.object({ id, dueAt: isoDate.optional(), reason, confirm, requestId }))
@@ -222,8 +227,7 @@ export const adminReissuePlatformInvoice = destructiveClient
     assertConfirm(p.confirm, old.number);
     if (!["DRAFT", "OPEN", "PAST_DUE"].includes(old.status)) throw new AdminError("CONFLICT", `It is ${old.status}`);
     const now = new Date();
-    const consoleMade = isConsoleInvoice(old.number);
-    const { nextInvoiceNumber } = await import("@/features/payments/settlement-rules");
+    const consoleMade = old.consoleMade;
     const year = now.getUTCFullYear();
     for (let attempt = 0; ; attempt++) {
       try {
@@ -231,13 +235,12 @@ export const adminReissuePlatformInvoice = destructiveClient
           const paid = await tx.payment.count({ where: { platformInvoiceId: old.id, status: { in: ["PENDING", "SUCCEEDED", "PARTIALLY_REFUNDED"] } } })
             + await tx.offsitePayment.count({ where: { platformInvoiceId: old.id, voidedAt: null } });
           if (paid) throw new AdminError("CONFLICT", "It has a payment; refund or void that first");
-          const prefix = consoleMade ? `NXC-${year}-` : `NX-${year}-`;
-          const last = await tx.platformInvoice.findFirst({ where: { number: { startsWith: prefix } }, orderBy: { number: "desc" }, select: { number: true } });
-          const number = consoleMade ? nextConsoleInvoiceNumber(year, last?.number ?? null) : nextInvoiceNumber(year, last?.number ?? null);
+          const last = await tx.platformInvoice.findFirst({ where: { number: { startsWith: `NX-${year}-` } }, orderBy: { number: "desc" }, select: { number: true } });
+          const number = nextInvoiceNumber(year, last?.number ?? null);
           await tx.platformInvoice.update({ where: { id: old.id }, data: { status: "VOID", closesPeriodId: null, nextAttemptAt: null, dunningStage: "NONE" } });
           const fresh = await tx.platformInvoice.create({
             data: {
-              number, workspaceId: old.workspaceId, opensPeriodStart: old.opensPeriodStart, closesPeriodId: old.closesPeriodId, status: old.status === "DRAFT" ? "DRAFT" : "OPEN",
+              number, consoleMade, workspaceId: old.workspaceId, opensPeriodStart: old.opensPeriodStart, closesPeriodId: old.closesPeriodId, status: old.status === "DRAFT" ? "DRAFT" : "OPEN",
               subtotalCents: old.subtotalCents, discountCents: old.discountCents, creditCents: old.creditCents, vatRateBps: old.vatRateBps, vatCents: old.vatCents, totalCents: old.totalCents,
               issuedAt: now, dueAt: p.dueAt ? new Date(p.dueAt) : old.dueAt, nextAttemptAt: consoleMade ? null : old.nextAttemptAt,
               lines: { create: old.lines.map((l) => { const { id: _drop, invoiceId: _drop2, ...rest } = l; void _drop; void _drop2; return rest; }) },
@@ -285,7 +288,7 @@ export const adminVoidOffsitePayment = destructiveClient
     const admin = (ctx as { admin: Admin }).admin;
     const off = await prisma.offsitePayment.findUnique({
       where: { id: p.offsitePaymentId },
-      select: { id: true, workspaceId: true, invoiceId: true, platformInvoiceId: true, voidedAt: true, invoice: { select: { number: true } }, platformInvoice: { select: { number: true } } },
+      select: { id: true, workspaceId: true, invoiceId: true, platformInvoiceId: true, voidedAt: true, invoice: { select: { number: true } }, platformInvoice: { select: { number: true, consoleMade: true } } },
     });
     if (!off) throw new AdminError("NOT_FOUND", "No such offsite payment");
     assertConfirm(p.confirm, off.invoice?.number ?? off.platformInvoice?.number ?? "");
@@ -295,7 +298,7 @@ export const adminVoidOffsitePayment = destructiveClient
       const auditId = await prisma.$transaction((tx) => audit(tx, admin, { workspaceId: off.workspaceId, action: "admin.offsite.void", targetType: "OffsitePayment", targetId: off.id, reason: p.reason, extra: { invoiceId: off.invoiceId } }));
       return done({ invoiceStatus: r.invoiceStatus, auditId });
     }
-    if (!off.platformInvoice || !isConsoleInvoice(off.platformInvoice.number)) throw new AdminError("CONFLICT", "That renewal opened a billing period; issue a credit note instead");
+    if (!off.platformInvoice?.consoleMade) throw new AdminError("CONFLICT", "That renewal opened a billing period; issue a credit note instead");
     return done(await prisma.$transaction(async (tx) => {
       await tx.offsitePayment.update({ where: { id: off.id }, data: { voidedAt: new Date(), voidReason: p.reason } });
       await tx.platformInvoice.update({ where: { id: off.platformInvoiceId! }, data: { status: "OPEN", paidAt: null, paidVia: null } });
