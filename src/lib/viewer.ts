@@ -59,6 +59,7 @@ const workspaceSelect = {
   trialEndsAt: true,
   teachingOffAt: true,
   meetingProvider: true,
+  suspendedAt: true,
 } as const;
 
 const loadViewer = cache(
@@ -201,8 +202,15 @@ export async function getViewer(): Promise<Viewer | null> {
   const active = jar.get(ACTIVE_WORKSPACE_COOKIE)?.value ?? null;
   const modeCookie = jar.get(VIEWER_MODE_COOKIE)?.value;
   const mode: ViewerMode | null = modeCookie === "tutor" || modeCookie === "organisation" ? modeCookie : null;
-  return loadViewer(session.user.id, session.user.role as LegacyRole, active, mode);
+  const viewer = await loadViewer(session.user.id, session.user.role as LegacyRole, active, mode);
+  if (!viewer || !session.impersonation) return viewer;
+  // A Nexa admin viewing as this person (contracts/admin.md 3.6): the shell shows a banner with Stop.
+  const admin = await impersonatorName(session.impersonation.byUserId);
+  return { ...viewer, impersonatedBy: { userId: session.impersonation.byUserId, name: admin, endsAt: session.expires } };
 }
+
+const impersonatorName = cache(async (userId: string) =>
+  (await prisma.user.findUnique({ where: { id: userId }, select: { name: true } }))?.name ?? "Nexa support");
 
 /** Throws ViewerError("UNAUTHENTICATED") or ViewerError("FORBIDDEN"). */
 export async function requireViewer(opts: {

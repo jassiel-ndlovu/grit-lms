@@ -83,6 +83,8 @@ export type ViewerWorkspace = {
   billingState: BillingState;
   trialEndsAt: string | null;
   readOnly: boolean;
+  /** Paused by Nexa (contracts/admin.md 3.3). Also makes readOnly true. B shows its own banner. */
+  suspended: boolean;
   /**
    * False once an organisation has switched teaching off (#206): its owners
    * and admins only run the organisation, there is no tutor mode, and they
@@ -320,6 +322,7 @@ export const LEGACY_WORKSPACE: ViewerWorkspace = {
   billingState: "COMPED",
   trialEndsAt: null,
   readOnly: false,
+  suspended: false,
   teaches: true,
   meetingProvider: "GOOGLE_MEET",
 };
@@ -421,6 +424,8 @@ export type TenancyWorkspaceRow = {
   trialEndsAt: Date | null;
   teachingOffAt?: Date | null;
   meetingProvider?: MeetingProvider;
+  /** Set while Nexa has paused the workspace (contracts/admin.md 3.3). */
+  suspendedAt?: Date | null;
 };
 
 export type TenancyInput = {
@@ -482,7 +487,8 @@ function toViewerWorkspace(w: TenancyWorkspaceRow): ViewerWorkspace {
     accentColor: w.accentColor,
     billingState: w.billingState,
     trialEndsAt: w.trialEndsAt ? w.trialEndsAt.toISOString() : null,
-    readOnly: w.billingState === "READ_ONLY" || w.billingState === "CANCELLED",
+    readOnly: w.billingState === "READ_ONLY" || w.billingState === "CANCELLED" || !!w.suspendedAt,
+    suspended: !!w.suspendedAt,
     teaches: w.kind === "SOLO" || !w.teachingOffAt,
     meetingProvider: w.meetingProvider ?? "GOOGLE_MEET",
   };

@@ -25,6 +25,8 @@ import { capStatuses } from "./queries";
 import { restartWorkspaceFor } from "./restart";
 import { addDays, applyServiceChange, billedTier, derivedTier, holdUntilFor, tierAbove } from "./pricing";
 import { assertSwitchable, loadServiceChangeContext, requireCourseServicesAccess } from "./queries";
+import { refuseWhileImpersonating } from "@/features/admin/console/impersonation";
+import { discountAllowedFor } from "@/features/admin/console/core";
 
 const keyList = z.array(z.string().min(1).max(64)).max(32);
 
@@ -162,6 +164,7 @@ const returnPathSchema = z.string().min(1).max(512).refine((p) => safeReturnPath
 export const startFirstPayment = viewerActionClient
   .schema(z.object({ returnPath: returnPathSchema }))
   .action(async ({ parsedInput: { returnPath } }) => {
+    await refuseWhileImpersonating();
     const { viewer, workspace } = await billingManager();
     if (!["TRIAL", "READ_ONLY", "CANCELLED"].includes(workspace.billingState)) {
       throw new BillingError("FORBIDDEN", "Your organisation doesn't need a first payment right now. Refresh the page.");
@@ -205,6 +208,7 @@ export const restartWorkspace = viewerActionClient
 export const payPlatformInvoice = viewerActionClient
   .schema(z.object({ invoiceId: z.string().min(1), returnPath: returnPathSchema.default("/dashboard/settings/billing") }))
   .action(async ({ parsedInput: { invoiceId, returnPath } }) => {
+    await refuseWhileImpersonating();
     const { viewer, workspace } = await billingManager();
     const invoice = await prisma.platformInvoice.findFirst({
       where: { id: invoiceId, workspaceId: workspace.id, status: { in: ["OPEN", "PAST_DUE"] } },
@@ -273,6 +277,7 @@ const CARD_CHECK_CENTS = 1_000;
 export const startCardReplacement = viewerActionClient
   .schema(z.object({ returnPath: returnPathSchema }))
   .action(async ({ parsedInput: { returnPath } }) => {
+    await refuseWhileImpersonating();
     const { viewer, workspace } = await billingManager();
     const customerCode = await ensureProviderCustomer(workspace.id, viewer.user.email, workspace.name);
     await prisma.subscription.upsert({
@@ -319,6 +324,9 @@ export const redeemDiscountCode = viewerActionClient
       throw new BillingError("CODE_INVALID", "That code can't be used on your Nexa bill.");
     }
     if (code.startsAt > now || (code.endsAt && code.endsAt <= now)) throw new BillingError("CODE_EXPIRED", "That code has expired");
+    // Limits set in the admin console (contracts/admin.md 4.1): an allow-list of workspaces, and uses per workspace.
+    const usedHere = code.maxPerWorkspace != null ? await prisma.redemption.count({ where: { discountCodeId: code.id, workspaceId: workspace.id } }) : 0;
+    if (!discountAllowedFor(code, workspace.id, usedHere)) throw new BillingError("CODE_INVALID", "That code can't be used on your Nexa bill.");
     const redeemerKey = `ws:${workspace.id}`;
     if (await prisma.redemption.findUnique({ where: { discountCodeId_redeemerKey: { discountCodeId: code.id, redeemerKey } } })) {
       throw new BillingError("CODE_USED", "Your organisation has already used that code.");

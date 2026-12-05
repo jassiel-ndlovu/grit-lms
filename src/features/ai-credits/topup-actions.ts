@@ -20,6 +20,7 @@ import { viewerActionClient, writableViewerActionClient } from "@/lib/safe-actio
 import type { Viewer } from "@/lib/viewer";
 
 import { myStudyCredits, startTopup, topupOffer, topupStatusFor } from "./topups";
+import { refuseWhileImpersonating } from "@/features/admin/console/impersonation";
 
 const v = (ctx: unknown) => (ctx as { viewer: Viewer }).viewer;
 const forWhom = z.enum(["WORKSPACE", "STUDENT"]);
@@ -42,6 +43,7 @@ export const startTopupAction = writableViewerActionClient
     returnPath: z.string().max(512).default("/dashboard/credits/return"),
   }))
   .action(async ({ parsedInput, ctx }) => {
+    await refuseWhileImpersonating();
     assertBillingEnabled();
     const path = safeReturnPath(parsedInput.returnPath);
     if (!path) throw new BillingError("FORBIDDEN", "returnPath must be a same-site path");
