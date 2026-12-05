@@ -145,7 +145,7 @@ export const adminCreatePlatformInvoice = writeClient
     const ACTION = "admin.platform_invoice.create";
     type Result = { id: string; number: string; totalCents: number; status: "DRAFT" | "OPEN" };
     const prior = await priorResult<Result>(ACTION, p.requestId);
-    if (prior) return prior;
+    if (prior) return { ...prior, auditId: null };
     const now = new Date();
     const dueAt = new Date(p.dueAt);
     if (dueAt < new Date(now.getTime() - 60_000)) throw new AdminError("INVALID", "The due date has passed");
@@ -221,7 +221,7 @@ export const adminReissuePlatformInvoice = destructiveClient
     const ACTION = "admin.platform_invoice.reissue";
     type Result = { voidedId: string; newId: string; newNumber: string };
     const prior = await priorResult<Result>(ACTION, p.requestId);
-    if (prior) return prior;
+    if (prior) return { ...prior, auditId: null };
     const old = await prisma.platformInvoice.findUnique({ where: { id: p.id }, include: { lines: true } });
     if (!old) throw new AdminError("NOT_FOUND", "No such invoice");
     assertConfirm(p.confirm, old.number);
