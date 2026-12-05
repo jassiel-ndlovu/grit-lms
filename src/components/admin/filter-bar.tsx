@@ -21,6 +21,8 @@ export interface FilterSelect {
   key: string;
   label: string;
   options: { value: string; label: string }[];
+  /** What no choice means on this page; "All" unless the page has a default. */
+  emptyLabel?: string;
 }
 
 export interface FilterDate {
@@ -104,7 +106,7 @@ export function FilterBar({
         <label key={s.key} className="flex flex-col gap-0.5 text-xs">
           <span className="text-muted-foreground">{s.label}</span>
           <select className={FILTER_SELECT} value={params?.get(s.key) ?? ""} onChange={(e) => go({ [s.key]: e.target.value })}>
-            <option value="">All</option>
+            <option value="">{s.emptyLabel ?? "All"}</option>
             {s.options.map((o) => (
               <option key={o.value} value={o.value}>
                 {o.label}

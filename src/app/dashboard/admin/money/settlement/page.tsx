@@ -77,7 +77,7 @@ export default async function SettlementPage({ searchParams }: { searchParams: P
       <FilterBar
         searchKey={null}
         selects={[
-          { key: "status", label: "Status", options: [{ value: "OPEN", label: "Open" }, { value: "RESOLVED", label: "Resolved" }, { value: "ALL", label: "Any status" }] },
+          { key: "status", label: "Status", emptyLabel: "Open", options: [{ value: "RESOLVED", label: "Resolved" }, { value: "ALL", label: "Any status" }] },
           { key: "kind", label: "What differs", options: optionsOf(SETTLEMENT_KIND) },
         ]}
         dates={[

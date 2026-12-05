@@ -48,8 +48,8 @@ export default async function ApprovalsPage({ searchParams }: { searchParams: Pr
       <FilterBar
         searchKey={null}
         selects={[
-          { key: "status", label: "Status", options: [{ value: "PENDING", label: "Waiting" }, { value: "ALL", label: "Any status" }, ...optionsOf(APPROVAL_STATUS).filter((o) => o.value !== "PENDING")] },
-          { key: "mine", label: "Asked by", options: [{ value: "yes", label: "Me" }] },
+          { key: "status", label: "Status", emptyLabel: "Waiting", options: [{ value: "ALL", label: "Any status" }, ...optionsOf(APPROVAL_STATUS).filter((o) => o.value !== "PENDING")] },
+          { key: "mine", label: "Asked by", emptyLabel: "Anyone", options: [{ value: "yes", label: "Me" }] },
         ]}
       />
       {!perms.approve ? <p className="text-muted-foreground text-sm">Your role can see requests but not decide them.</p> : null}

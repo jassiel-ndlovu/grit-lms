@@ -62,7 +62,7 @@ export default async function AgingPage({ searchParams }: { searchParams: Promis
       <FilterBar
         searchKey={null}
         selects={[
-          { key: "kind", label: "Invoices", options: [{ value: "platform", label: "Platform" }, { value: "fees", label: "Parent fees" }] },
+          { key: "kind", label: "Invoices", emptyLabel: "Platform", options: [{ value: "fees", label: "Parent fees" }] },
           { key: "bucket", label: "Past due", options: Object.entries(AGING_LABEL).map(([value, label]) => ({ value, label })) },
         ]}
         dates={[{ key: "asOf", label: "As on" }]}

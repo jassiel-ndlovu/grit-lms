@@ -31,7 +31,7 @@ export default async function RateLimitsPage({ searchParams }: { searchParams: P
 
   return (
     <AdminFrame section="ops" crumbs={[{ label: "Rate limits" }]} title="Rate limits" description="Request counters for sign-in, sign-up and other limited routes, busiest first. The key shows the route and the address or account it counts.">
-      <FilterBar searchLabel="Part of the key: an IP, email or route" selects={[{ key: "within", label: "Touched in", options: WITHIN }]} />
+      <FilterBar searchLabel="Part of the key: an IP, email or route" selects={[{ key: "within", label: "Touched in", emptyLabel: "Last hour", options: WITHIN.filter((w) => w.value !== "60") }]} />
       <MiniTable
         label="Rate limits"
         headers={["Key", "Requests", "Last request", ""]}

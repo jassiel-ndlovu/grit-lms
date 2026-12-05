@@ -115,8 +115,8 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
       <FilterBar
         searchKey={null}
         selects={[
-          { key: "months", label: "Recurring revenue over", options: ["6", "12", "24", "36"].map((m) => ({ value: m, label: `${m} months` })) },
-          { key: "groupBy", label: "Money in and out by", options: [{ value: "day", label: "Day" }, { value: "month", label: "Month" }] },
+          { key: "months", label: "Recurring revenue over", emptyLabel: "12 months", options: ["6", "24", "36"].map((m) => ({ value: m, label: `${m} months` })) },
+          { key: "groupBy", label: "Money in and out by", emptyLabel: "Day", options: [{ value: "month", label: "Month" }] },
         ]}
         dates={[
           { key: "from", label: "Money from" },
