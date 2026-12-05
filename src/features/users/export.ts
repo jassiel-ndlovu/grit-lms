@@ -128,3 +128,10 @@ export async function exportUserData(targetUserId: string, actor: { userId: stri
     activity: u.activities,
   };
 }
+
+/** How many items each part of an export holds, for the data request record (contracts/admin.md 8.12). */
+export function exportCounts(data: Record<string, unknown>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(data)) if (Array.isArray(v)) out[k] = v.length;
+  return out;
+}

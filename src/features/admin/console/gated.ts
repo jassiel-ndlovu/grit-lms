@@ -11,13 +11,16 @@ import "server-only";
 import type { Prisma } from "@/generated/prisma";
 import { refundFeeInvoice, refundPayment } from "@/features/admin/billing-overrides";
 import { accountDeletionsEnabled, anonymiseAccount, soleOwnerOf } from "@/features/users/deletion";
+import { userOnHold } from "@/features/users/privacy";
 import { prisma } from "@/lib/db";
 
+import { planMergeFor } from "./account-queries";
 import { audit, targetUser, TX, type Admin } from "./client";
 import {
   AdminError, APPROVAL_TTL_MS, approvalDecisionProblem, assertConfirm, previewsMatch, REFUND_APPROVAL_CENTS_DEFAULT, refundAmount, refundableCents,
   refundNeedsApproval, userConfirmToken, type AdminPermission, type ApprovalStatus, type Preview,
 } from "./core";
+import { mergeAccounts } from "./merge";
 
 type Plan = { preview: Preview; targetType: string; targetId: string | null; workspaceId: string | null };
 type ApprovalRef = { id: string; requestedById: string } | null;
@@ -31,6 +34,7 @@ type Gated<I> = {
 
 export type DeleteNowInput = { userId: string; reason: string; confirm: string };
 export type TransferInput = { workspaceId: string; toUserId: string; demoteFormerTo?: "ADMIN" | "TUTOR"; reason: string; confirm: string };
+export type MergeInput = { keepUserId: string; mergeUserId: string; reason: string; confirm: string };
 export type RefundPaymentInput = { paymentId: string; amountCents?: number; reason: string; confirm?: string };
 export type RefundFeeInput = { invoiceId: string; amountCents?: number; reason: string; confirm?: string };
 
@@ -53,6 +57,7 @@ const deleteNow: Gated<DeleteNowInput> = {
     const token = userConfirmToken(u);
     assertConfirm(p.confirm, token);
     if (u.deletedAt) throw new AdminError("CONFLICT", "This account was already deleted");
+    if (await userOnHold(u.id)) throw new AdminError("LEGAL_HOLD", "This account is under a legal hold");
     const sole = await soleOwnerOf(u.id);
     if (sole.length) throw new AdminError("CONFLICT", `Move ownership of ${sole.join(", ")} first`);
     return {
@@ -128,6 +133,50 @@ const transferOwnership: Gated<TransferInput> = {
   },
 };
 
+/** The plan's stable parts are the preview (compared at approval); row counts that drift, like notifications, go in the warnings. */
+const STABLE_MOVES = new Set(["Membership", "Learner", "Guardianship (as guardian)", "Guardianship (as student)", "Student profile", "Tutor profile"]);
+
+const mergeAccountsGated: Gated<MergeInput> = {
+  permission: "admin.merge",
+  async plan(admin, p) {
+    if (admin.userId === p.mergeUserId || admin.userId === p.keepUserId) throw new AdminError("FORBIDDEN", "You can't merge your own account");
+    const plan = await planMergeFor(p.keepUserId, p.mergeUserId);
+    const [keep, merge] = await Promise.all([targetUser(prisma, admin, p.keepUserId, "merge"), targetUser(prisma, admin, p.mergeUserId, "merge")]);
+    const token = userConfirmToken(merge);
+    assertConfirm(p.confirm, token);
+    if (!plan.canMerge) throw new AdminError("CONFLICT", plan.conflicts.map((c) => c.detail).join("; "));
+    return {
+      targetType: "User", targetId: merge.id, workspaceId: null,
+      preview: {
+        changes: [
+          { label: "Kept account", before: userConfirmToken(keep), after: userConfirmToken(keep) },
+          { label: "Merged account", before: token, after: "closed, sign-in impossible" },
+          ...plan.moves.filter((m) => STABLE_MOVES.has(m.table)).map((m) => ({ label: `${m.table} moved`, before: m.rows, after: 0 })),
+        ],
+        undoable: false,
+        undoHint: "There is no unmerge. Rows moved stay on the kept account.",
+        confirmText: token,
+        warnings: [
+          `Also moves: ${plan.moves.filter((m) => !STABLE_MOVES.has(m.table) && m.rows > 0).map((m) => `${m.table} ${m.rows}`).join(", ") || "nothing else"}.`,
+          "The merged account's sign-in, two-factor and preferences are removed.",
+        ],
+        needsApproval: true,
+      },
+    };
+  },
+  async run(admin, p, approval) {
+    return prisma.$transaction(async (tx) => {
+      const now = new Date();
+      const moved = await mergeAccounts(tx, p.keepUserId, p.mergeUserId, now);
+      const auditId = await audit(tx, admin, {
+        action: "admin.user.merge", targetType: "User", targetId: p.mergeUserId, reason: p.reason,
+        after: { mergedInto: p.keepUserId }, extra: { moved, ...approvalExtra(approval) },
+      });
+      return { keepUserId: p.keepUserId, moved, auditId };
+    }, { timeout: 120_000 });
+  },
+};
+
 async function latestAuditId(action: string, targetId: string): Promise<string | null> {
   const row = await prisma.auditLog.findFirst({ where: { action, targetId }, orderBy: { at: "desc" }, select: { id: true } });
   return row?.id ?? null;
@@ -188,6 +237,7 @@ const refundFeeGated: Gated<RefundFeeInput> = {
 const GATED = {
   adminDeleteNow: deleteNow,
   adminTransferOwnership: transferOwnership,
+  adminMergeAccounts: mergeAccountsGated,
   adminRefundPayment: refundPaymentGated,
   adminRefundFeeInvoice: refundFeeGated,
 } as const;

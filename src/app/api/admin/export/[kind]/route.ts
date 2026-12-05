@@ -9,6 +9,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { queryAuditFor, searchUsersFor, searchWorkspacesFor } from "@/features/admin/console/account-queries";
 import { agingFor, listReconciliationItemsFor, revenueFor } from "@/features/admin/console/books-queries";
 import { audit, requireAdmin } from "@/features/admin/console/client";
+import { dataRequestsFor, supportQueueFor } from "@/features/admin/console/privacy-queries";
 import { authEventsFor } from "@/features/admin/console/safety-queries";
 import { aiUsageFor } from "@/features/admin/console/usage-queries";
 import { AdminError, CSV_MAX_ROWS, toCsv } from "@/features/admin/console/core";
@@ -51,6 +52,8 @@ const EXPORTS: Record<string, (f: Filters) => Promise<unknown>> = {
   aging: (f) => agingFor({ kind: f.kind, asOf: f.asOf }).then((r) => r.rows),
   "ai-usage": (f) => aiUsageFor({ from: f.from, to: f.to, groupBy: f.groupBy, workspaceId: f.workspaceId }),
   "auth-events": (f) => authEventsFor(f, max),
+  "data-requests": (f) => dataRequestsFor(f, max),
+  support: (f) => supportQueueFor(f, max),
 };
 /* eslint-enable @typescript-eslint/no-explicit-any */
 

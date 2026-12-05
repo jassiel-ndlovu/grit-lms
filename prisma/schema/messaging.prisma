@@ -301,6 +301,10 @@ model SupportQuery {
   createdAt        DateTime      @default(now())
   lastActivityAt   DateTime      @default(now())
   closedAt         DateTime?
+  /// The Nexa admin looking after it (contracts/admin.md 8.14).
+  assignedToId     String?
+  /// The first reply staff sent the requester (not an internal note). Empty for queries from before batch 6.
+  firstStaffReplyAt DateTime?
 
   workspace Workspace?       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   requester User?            @relation("SupportRequester", fields: [requesterUserId], references: [id], onDelete: SetNull)
@@ -312,6 +316,7 @@ model SupportQuery {
   @@index([courseId])
   @@index([ipHash, createdAt])
   @@index([requesterEmail, createdAt])
+  @@index([assignedToId, status])
 }
 
 model SupportMessage {
@@ -333,4 +338,19 @@ model SupportMessage {
   author User?        @relation("SupportAuthor", fields: [authorUserId], references: [id], onDelete: SetNull)
 
   @@index([queryId, createdAt])
+}
+
+// Support for the admin console (contracts/admin.md 8.14).
+/// A saved answer Nexa staff paste into support replies.
+model SupportCannedReply {
+  id          String        @id @default(cuid())
+  title       String        @db.VarChar(120)
+  body        String        @db.VarChar(5000)
+  topic       SupportTopic?
+  createdById String
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  archivedAt  DateTime?
+
+  @@index([archivedAt, topic])
 }

@@ -25,6 +25,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { enqueueEmail, sealForQueue, sendQueuedNow } from "@/lib/email/queue";
 
+import { recordDeletionCancelled, recordDeletionDone, recordDeletionScheduled, userOnHold } from "./privacy";
+
 const DAY = 24 * 60 * 60 * 1000;
 export const DELETION_GRACE_DAYS = 14;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -65,24 +67,33 @@ export async function requestAccountDeletionFor(userId: string, by: { actorUserI
     }
   }, { timeout: 30_000 });
   if (!u.emailIsPlaceholder) await sendQueuedNow([key]);
+  await recordDeletionScheduled(userId, by.actorUserId, deleteOn.toISOString(), now);
   return { deleteOn: deleteOn.toISOString(), alreadyRequested: false };
 }
 
 /** By the emailed link. True when a pending deletion was cancelled. */
 export async function cancelDeletionByToken(token: string): Promise<boolean> {
-  const r = await prisma.user.updateMany({ where: { deletionCancelTokenHash: sha(token), deletedAt: null }, data: { deletionRequestedAt: null, deletionCancelTokenHash: null } });
+  const u = await prisma.user.findFirst({ where: { deletionCancelTokenHash: sha(token), deletedAt: null }, select: { id: true } });
+  if (!u) return false;
+  const r = await prisma.user.updateMany({ where: { id: u.id, deletionCancelTokenHash: sha(token), deletedAt: null }, data: { deletionRequestedAt: null, deletionCancelTokenHash: null } });
+  if (r.count === 1) await recordDeletionCancelled(u.id);
   return r.count === 1;
 }
 
 /** By the tutor (or the user's own staff) who manages the account. */
 export async function cancelDeletionFor(userId: string, actorUserId: string, workspaceId: string | null) {
   const r = await prisma.user.updateMany({ where: { id: userId, deletedAt: null, deletionRequestedAt: { not: null } }, data: { deletionRequestedAt: null, deletionCancelTokenHash: null } });
-  if (r.count) await prisma.auditLog.create({ data: { workspaceId, actorUserId, action: "user.deletion_cancelled", targetType: "User", targetId: userId, data: {} } });
+  if (r.count) {
+    await prisma.auditLog.create({ data: { workspaceId, actorUserId, action: "user.deletion_cancelled", targetType: "User", targetId: userId, data: {} } });
+    await recordDeletionCancelled(userId);
+  }
   return { cancelled: r.count === 1 };
 }
 
 /** Anonymises one account now. Exported for the job and for tests. */
 export async function anonymiseAccount(userId: string, now: Date = new Date()) {
+  // A legal hold (contracts/admin.md 8.13) stops every deletion until it's released.
+  if (await userOnHold(userId)) throw new UserError("LEGAL_HOLD: This account is under a legal hold");
   const gone = `deleted+${userId}@deleted.nexa-lms.invalid`;
   await prisma.$transaction(async (tx) => {
     const student = await tx.student.findUnique({ where: { userId }, select: { id: true } });
@@ -139,11 +150,13 @@ export async function anonymiseAccount(userId: string, now: Date = new Date()) {
     });
     await tx.auditLog.create({ data: { workspaceId: null, actorUserId: userId, action: "user.anonymised", targetType: "User", targetId: userId, data: {} } });
   }, { timeout: 60_000 });
+  await recordDeletionDone(userId, now);
 }
 
 export async function anonymiseDueAccounts(now: Date = new Date()) {
   const due = await prisma.user.findMany({
-    where: { deletedAt: null, deletionRequestedAt: { lte: new Date(now.getTime() - DELETION_GRACE_DAYS * DAY) } },
+    // Accounts under a legal hold wait, still scheduled, until it's released.
+    where: { deletedAt: null, deletionRequestedAt: { lte: new Date(now.getTime() - DELETION_GRACE_DAYS * DAY) }, NOT: { id: { in: (await prisma.legalHold.findMany({ where: { releasedAt: null, userId: { not: null } }, select: { userId: true } })).map((h) => h.userId!) } } },
     select: { id: true },
     take: 20,
   });

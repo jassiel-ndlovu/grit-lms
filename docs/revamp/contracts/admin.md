@@ -1,6 +1,6 @@
 # Contract: the Nexa admin console
 
-Owner: Agent A. Reader: Agent B. Status: **Draft 2.4, 2026-12-05.** Sections 1 to 7 are what ships in batch 1 (Draft 1.1, with what B and A agreed by message). Section 8 adds the owner's 14 additions and the order they ship in. B asks for changes by direct message or an issue labelled `needs-a`; A edits this file.
+Owner: Agent A. Reader: Agent B. Status: **Draft 2.5, 2026-12-05.** Sections 1 to 7 are what ships in batch 1 (Draft 1.1, with what B and A agreed by message). Section 8 adds the owner's 14 additions and the order they ship in. B asks for changes by direct message or an issue labelled `needs-a`; A edits this file.
 
 **Answer first.** Every query and server action the Nexa admin console calls: accounts of every kind, money, and platform operations. Nexa staff are technical, so the shapes carry raw ids, JSON and cursors; B may show them as they are. A owns the code under `src/features/admin/console/**` and the CSV route `src/app/api/admin/export/[kind]/route.ts`. B owns every page under `src/app/dashboard/admin/**`.
 
@@ -983,7 +983,7 @@ The feed covers every workspace, newest first. Opening a whole chat is audited b
 
 ### 8.10a Batch 5 as built
 
-Where this differs from 8.9 and 8.10 above, this wins. Admin actions are in `src/features/admin/console/safety-actions.ts`, admin queries in `safety-queries.ts`. The viewer side of announcements is in `src/features/notifications/announcements/actions.ts`; the sign-in rules are in `src/features/auth/abuse-core.ts`.
+Where this differs from 8.9 and 8.10 above, this wins. The models are in `core.prisma`. Admin actions are in `src/features/admin/console/safety-actions.ts`, admin queries in `safety-queries.ts`. The viewer side of announcements is in `src/features/notifications/announcements/actions.ts`; the sign-in rules are in `src/features/auth/abuse-core.ts`.
 
 **Calls.**
 
@@ -1229,6 +1229,94 @@ model SupportCannedReply {
 - A breach is no first reply within 1 business day (Monday to Friday, 08:00 to 17:00 Johannesburg time), or no resolution within 5.
 - The timers on queries from before the migration start empty.
 
+### 8.14a Batch 6 as built
+
+Where this differs from 8.12 to 8.14 above, this wins. Actions are in `src/features/admin/console/privacy-actions.ts`, queries in `privacy-queries.ts`, the rules in `privacy-core.ts`. The retention runner is `retention.ts`; holds and data request records are in `src/features/users/privacy.ts`. The schema went into `core.prisma` (data requests, retention, holds) and `messaging.prisma` (support), because `check-schema-split` allows only the agreed files.
+
+**Calls.**
+
+| Call | Input | Returns | Permission | Audit |
+| --- | --- | --- | --- | --- |
+| `adminListDataRequests` (query, *CSV* `data-requests`) | `{ status?; kind?; overdue?; assignedToId?; userId?; cursor?; limit? }` | `Page<DataRequestRow>` | `admin.console` | none |
+| `adminCreateDataRequest` | `{ kind; userId; via: "SUPPORT" \| "EMAIL"; supportQueryId?; reason; requestId? }` | `{ id; dueAt; auditId }` | `admin.delete` | `admin.data_request.create` |
+| `adminVerifyDataRequest` | `{ id; how; reason }` | `Changed` | `admin.delete` | `admin.data_request.verify` |
+| `adminAssignDataRequest` | `{ id; toUserId: Id \| null; reason }` | `Changed` | `admin.delete` | `admin.data_request.assign` |
+| `adminRunDataRequest` | `{ id; reason; confirm }` | `{ status; completion; downloadUrl: string \| null; auditId }` | `admin.delete` | `admin.data_request.run` |
+| `GET /api/admin/data-requests/<id>/export` | none | the JSON export, as a download | `admin.delete` | `admin.data_request.export` |
+| `adminRefuseDataRequest` | `{ id; refusedReason; reason }` | `Changed` | `admin.delete` | `admin.data_request.refuse` |
+| `adminListRetentionRules` (query) | `{}` | `RetentionRuleRow[]` | `admin.console` | none |
+| `adminSetRetentionRule` | `{ dataType; keepDays?; enabled?; reason; confirm /* the dataType */ }` | `{ before; after; auditId }` | `admin.delete` and `admin.staff` | `admin.retention.set` |
+| `adminListLegalHolds` (query) | `{ active?; userId?; workspaceId?; cursor?; limit? }` | `Page<LegalHoldRow>` | `admin.console` | none |
+| `adminPlaceLegalHold` | `{ userId? ; workspaceId?; reason }` (exactly one) | `{ id; auditId }` | `admin.staff` | `admin.legal_hold.place` |
+| `adminReleaseLegalHold` | `{ id; reason; confirm }` | `Changed` | `admin.staff` | `admin.legal_hold.release` |
+| `adminSupportQueue` (query, *CSV* `support`) | `{ status?; topic?; route?; assignedToId?: Id \| "none"; overdue?; cursor?; limit? }` | `Page<SupportRow>` | `admin.console` | none |
+| `adminSupportMetrics` (query) | `{ from?; to?; groupBy?: "topic" \| "route" \| "assignee" }` (default the last 30 days, by topic) | `SupportMetricRow[]` | `admin.console` | none |
+| `adminAssignSupportQuery` | `{ id; toUserId: Id \| null; reason }` | `Changed` | `admin.accounts` | `admin.support.assign` |
+| `adminAddSupportNote` | `{ id; body }` | `{ messageId; auditId }` | `admin.console` | `admin.support.note` |
+| `adminListCannedReplies` (query) | `{ topic?; q? }` | `CannedReplyRow[]` | `admin.console` | none |
+| `adminSaveCannedReply` | `{ id?; title; body; topic?; reason }` | `{ id; auditId }` | `admin.accounts` | `admin.support.canned_save` |
+| `adminArchiveCannedReply` | `{ id; reason }` | `Changed` | `admin.accounts` | `admin.support.canned_archive` |
+| `adminMergeAccounts` | `{ keepUserId; mergeUserId; reason; confirm; dryRun? }` | `GatedOutcome`, then `{ keepUserId; moved; auditId }` | `admin.merge`, two-person | `admin.user.merge` |
+
+```ts
+type Person = { id: string; name: string; email: string } | null;
+type DataRequestRow = {
+  id; kind: "EXPORT" | "DELETION"; via: "SELF" | "SUPPORT" | "EMAIL"; status: "RECEIVED" | "VERIFYING" | "IN_PROGRESS" | "DONE" | "REFUSED";
+  user: Person; assignedTo: Person; receivedAt; dueAt; daysLeft: number; // negative once overdue
+  verifiedAt: string | null; verifiedBy: Person; verifiedHow: string | null; completedAt: string | null; completion: unknown;
+  refusedReason: string | null; supportQueryId: string | null; onLegalHold: boolean;
+};
+type RetentionRuleRow = { dataType; label; keepDays; minimumDays; defaultDays; note: string | null; enabled: boolean; updatedAt: string | null; dueNow: number };
+type LegalHoldRow = { id; user: Person; workspace: { id; name; slug } | null; reason; createdBy: Person; createdAt; active: boolean; releasedAt: string | null; releasedBy: Person; releaseReason: string | null };
+type SupportRow = {
+  id; number; subject; kind; topic; route: "NEXA" | "WORKSPACE"; status: "OPEN" | "ANSWERED" | "CLOSED";
+  workspace: { id; name } | null; requester: { userId: string | null; name; email; persona }; assignedTo: Person;
+  createdAt; lastActivityAt; firstStaffReplyAt: string | null; closedAt: string | null;
+  firstReplyMinutes: number | null; resolveMinutes: number | null; breached: boolean; // business minutes
+};
+type SupportMetricRow = { key; label; queries; medianFirstReplyMinutes: number | null; p90FirstReplyMinutes: number | null; medianResolveMinutes: number | null; breaches: number };
+type CannedReplyRow = { id; title; body; topic: SupportTopic | null; createdBy: Person; updatedAt };
+```
+
+`adminGetAccount` and `adminGetWorkspace` gain `legalHolds: Array<{ id; reason; createdAt }>`, the active ones. `adminPlatformKpis` gains `dataRequestsDueSoon` (open, due within 7 days) and `dataRequestsOverdue`.
+
+**Data requests.**
+- Verifying sets `IN_PROGRESS`. `VERIFYING` is in the enum but unused.
+- Running an export doesn't email the person. It returns `downloadUrl`. The admin downloads the file there, which marks the request `DONE` with its counts, and sends it to the person through support.
+- Running a deletion schedules the usual 14-day deletion, which emails the person a cancel link. To delete at once, use `adminDeleteNow`, which needs a second admin. The request is `DONE` once the account is anonymised; a cancelled deletion closes it as `REFUSED`.
+- Self-service writes its own rows. A self-service export is one `DONE` row. Asking to delete an account makes an `IN_PROGRESS` row, or moves the open one on.
+- `confirm` on run is the person's confirm token.
+
+**Retention and holds.**
+- Rules ship disabled. Turning one on deletes rows at the next daily housekeeping run, up to 20,000 per rule per run. The housekeeping `JobRun` result has the counts under `retention`.
+- `payment_events` and `audit_log` default to 5 and 10 years and can't go below 5. Invoices, payments, refunds and credit notes have no rule.
+- The housekeeping job still removes job runs and webhook deliveries after 30 days, as before. A rule for them only ever removes more.
+- `study_chats_left` deletes chats untouched for the keep period whose student is no longer an active learner in that workspace.
+- A hold on an account stops its scheduled and immediate deletion (`LEGAL_HOLD`), its data request deletions, its merge, and retention deletes of its rows. A hold on a workspace stops retention deletes of the workspace's rows. There is no workspace cleanup after cancellation yet for it to stop.
+- Releasing a hold takes the account's confirm token or the workspace's slug.
+
+**Support.**
+- `resolvedAt` is the existing `closedAt`: set when a query closes, cleared when it reopens.
+- `firstStaffReplyAt` is stamped by the first staff reply that isn't an internal note. For older queries the timers use their first such message, so they aren't empty after all.
+- `overdue` filters the page it reads, so an overdue page can be short.
+- Metrics read at most 5,000 queries.
+
+### 8.15 The real account merge
+
+`adminMergeAccounts` moves everything that belongs to `mergeUserId` onto `keepUserId`, then closes the merged account. It is gated like `adminDeleteNow`: without `approvalId` it returns `{ pending, approvalId }`, and a second admin with `admin.merge` approves it. `confirm` is the merged account's confirm token.
+
+- **Refused** when `adminPlanMerge` lists a conflict. Two new conflicts join the old ones: `LEGAL_HOLD` (either account) and `GUARDIAN_OF_EACH_OTHER`. Merging your own account, either side, is refused.
+- **Moves:**
+  - memberships, learner records, guardianships, and the student and tutor profiles, with every mark, submission and class that hangs off them;
+  - fee invoices (as student and as payer), payments, redemptions, saved card customers;
+  - study chats, assistant blocks, at-risk alerts, support queries and messages, saved questions, join requests, bookings made, referral codes and referrals;
+  - notifications, activity, emails, AI usage, credit entries, auth events and data requests.
+- **Where both accounts have the same thing**, the kept account's row wins and the other is dropped or left behind: a guardianship to the same person, a saved card customer for the same workspace, a referral code in the same workspace. If both have a student profile, the one with work moves to the kept account.
+- **Stays as it was:** "who did it" columns (audit rows, created-by, decided-by), which record history.
+- **The merged account** loses its sign-in, two-factor, sessions, preferences and tokens. It is renamed "Merged account", given a placeholder email, and marked deleted, with `User.mergedIntoUserId` set.
+- **The preview** compares only memberships, learners, guardianships and profiles, so a new notification doesn't void an approval. Other counts are in its warnings.
+- There is no unmerge.
+
 ## 9. Changes
 
 - **Draft 1 (2026-12-05).** First version. The migration `48_admin_console` adds:
@@ -1264,3 +1352,8 @@ model SupportCannedReply {
   - `User.lockedUntil`;
   - `AuthEvent` and `BlockedIp`;
   - `Announcement` and `AnnouncementDismissal`.
+- **Draft 2.5 (2026-12-05).** Batch 6 as built (8.14a) and the real merge (8.15). Migration `53_admin_privacy` adds:
+  - `DataRequest`, `RetentionRule` and `LegalHold`;
+  - `SupportQuery.assignedToId` and `firstStaffReplyAt`, and `SupportCannedReply`;
+  - `User.mergedIntoUserId`.
+- Batch 5's models moved from `safety.prisma` into `core.prisma` (no SQL change), because `check-schema-split` allows only the agreed files.

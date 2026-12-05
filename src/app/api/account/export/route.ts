@@ -7,7 +7,8 @@
 
 import { NextResponse } from "next/server";
 
-import { exportUserData, recentExport } from "@/features/users/export";
+import { exportCounts, exportUserData, recentExport } from "@/features/users/export";
+import { recordSelfExport } from "@/features/users/privacy";
 import { prisma } from "@/lib/db";
 import { canIn, getViewer } from "@/lib/viewer";
 import { can, needsScope } from "@/lib/viewer-core";
@@ -38,6 +39,7 @@ export async function GET(req: Request) {
   const last = await recentExport(target);
   if (last) return NextResponse.json({ error: "An export was made in the last 24 hours. Try again later.", lastAt: last.at }, { status: 429 });
   const data = await exportUserData(target, { userId: viewer.user.id, workspaceId: viewer.workspace?.id ?? null });
+  await recordSelfExport(target, viewer.user.id, { counts: exportCounts(data), deliveredAs: "download" });
   return new NextResponse(JSON.stringify(data, null, 2), {
     headers: {
       "Content-Type": "application/json; charset=utf-8",

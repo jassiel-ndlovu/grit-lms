@@ -3,6 +3,37 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
+## 2026-12-05 Admin console batch 6, privacy and support, `revamp/a-admin-privacy`
+
+**Production:** #301 merged and deployed at 19:18 UTC. The backup before 52 failed: Neon allows 10 branches and all were taken. With the owner's OK, the four 2026-11-24 backups were deleted. Then:
+- the backup `backup-admin-safety-20261205` was taken;
+- `migrate status` showed only 52 pending;
+- `52_admin_safety` was applied at about 19:33.
+
+Production ran the new sign-in hooks without their tables for about 15 minutes, so sign-ins may have failed in that window. The runtime logs showed no records for it. The batch 5 models moved from `safety.prisma` into `core.prisma`, because `check-schema-split` allows only the agreed schema files.
+
+**Done (contract 8.12 to 8.15, as built in 8.14a and 8.15):**
+- **Data requests:**
+  - A 30-day clock; create, verify, assign, run and refuse.
+  - An export is downloaded by the admin, which marks it done.
+  - A deletion schedules the usual 14-day deletion.
+  - Self-service exports and deletions write their own rows.
+  - Two new KPIs: due within 7 days, and overdue.
+- **Retention rules:** ten data types, with defaults and minimums. They run in housekeeping, skipping held accounts and workspaces. **All rules ship disabled.**
+- **Legal holds:** on an account or a workspace. A hold stops account deletion (scheduled, immediate, by data request), merges and retention deletes. The account and workspace 360 views show holds.
+- **Support:** assignment, the first-reply stamp, business-hours timers and breaches, metrics, internal notes on any query, and canned replies.
+- **The real merge:** `adminMergeAccounts`, two-person, moves every user-owned row and closes the merged account (`User.mergedIntoUserId`).
+- **Migration** `53_admin_privacy`, additive.
+
+**Next:** the owner's 14 additions are all built. B's screens for batches 4 to 6.
+
+**Blocked on the other agent:** B's privacy, support and merge screens are built against 8.14a and 8.15.
+
+**Questions for the owner:**
+- OK to apply `53_admin_privacy` to production right after the merge? A Neon slot is free for its backup.
+- Which retention rules should be switched on, and with what keep periods? Each one deletes production rows (AGENTS.md 4.2). The defaults are in 8.13.
+- Before any real merge, review a few `adminPlanMerge` plans on real duplicate accounts, as planned in Draft 1.
+
 ## 2026-12-05 Admin console batch 5, trust and safety, `revamp/a-admin-safety`
 
 **Production:** #300 merged. `51_admin_usage` was then applied to production with the owner's OK. First the backup branch `backup-admin-usage-20261205` was taken; `migrate status` showed only 51 pending. Production is up to date.

@@ -18,6 +18,8 @@ import {
   accountKinds, accountStatus, AdminError, DAY_MS, decodeCursor, deletionDueAt, pageLimit, pageOf, suspensionActive,
   userConfirmToken, type AccountKind, type AccountStatus,
 } from "./core";
+import { DATA_REQUEST_WARN_DAYS } from "./privacy-core";
+import { activeHoldsOn } from "./privacy-queries";
 
 /* ------------------------------------------------------------------------- */
 /* Search                                                                    */
@@ -278,7 +280,9 @@ export async function getAccountFor(userId: string, now: Date = new Date()) {
 
 export async function adminGetAccount(input: { userId: string }) {
   await requireAdmin();
-  return getAccountFor(input.userId);
+  const [account, legalHolds] = await Promise.all([getAccountFor(input.userId), activeHoldsOn({ userId: input.userId })]);
+  /** Active legal holds (contracts/admin.md 8.13): nothing about this account can be deleted while one is listed. */
+  return { ...account, legalHolds };
 }
 
 /* ------------------------------------------------------------------------- */
@@ -401,6 +405,8 @@ export async function adminGetWorkspace(input: { workspaceId: string }) {
       ledger: ledger.map((e) => ({ ...e, createdAt: e.createdAt.toISOString() })),
     },
     audit: auditRows.map(toAuditRow),
+    /** Active legal holds on the workspace (contracts/admin.md 8.13). */
+    legalHolds: await activeHoldsOn({ workspaceId: input.workspaceId }),
   };
 }
 
@@ -440,6 +446,11 @@ export async function adminPlatformKpis(now: Date = new Date()) {
     platformAiCostToday(now),
     prisma.usageCap.findMany({ where: { meter: "AI_SPEND_CENTS", hardStop: true }, select: { workspaceId: true }, distinct: ["workspaceId"], take: 200 }),
   ]);
+  const openRequest = { status: { in: ["RECEIVED", "VERIFYING", "IN_PROGRESS"] as ("RECEIVED" | "VERIFYING" | "IN_PROGRESS")[] } };
+  const [dataRequestsDueSoon, dataRequestsOverdue] = await Promise.all([
+    prisma.dataRequest.count({ where: { ...openRequest, dueAt: { gte: now, lt: new Date(now.getTime() + DATA_REQUEST_WARN_DAYS * DAY_MS) } } }),
+    prisma.dataRequest.count({ where: { ...openRequest, dueAt: { lt: now } } }),
+  ]);
   let aiCapsReached = 0;
   for (const w of aiCapWorkspaces) if (await capBlock(prisma, w.workspaceId, "AI_SPEND_CENTS", { now })) aiCapsReached++;
   const workspacesByState = { TRIAL: 0, ACTIVE: 0, PAST_DUE: 0, READ_ONLY: 0, COMPED: 0, CANCELLED: 0 } as Record<string, number>;
@@ -464,6 +475,9 @@ export async function adminPlatformKpis(now: Date = new Date()) {
     aiCostTodayMicroUsd: aiToday.microUsd,
     /** Workspaces at their hard-stop AI spend limit now. */
     aiCapsReached,
+    /** Open data requests due within 7 days, and past due (contracts/admin.md 8.12). */
+    dataRequestsDueSoon,
+    dataRequestsOverdue,
   };
 }
 
@@ -516,7 +530,7 @@ export async function adminAuditActions(): Promise<string[]> {
 }
 
 /* ------------------------------------------------------------------------- */
-/* Merge: dry run only (Draft 1)                                             */
+/* Merge plan (the merge itself is merge.ts, run through gated.ts)          */
 /* ------------------------------------------------------------------------- */
 
 /** What merging `mergeUserId` into `keepUserId` would move, and what stops it. Changes nothing. */
@@ -530,7 +544,13 @@ export async function planMergeFor(keepUserId: string, mergeUserId: string) {
     if (u.platformRole === "NEXA_ADMIN") conflicts.push({ code: "NEXA_ADMIN", detail: `${u.email} is a Nexa admin` });
     if (u.deletedAt) conflicts.push({ code: "DELETED", detail: `${u.email} was deleted` });
   }
-  const [mk, mm, lk, lm, student, tutor, guardOf, guardBy, feeAsStudent, feeAsPayer, payments, sessions, activity, notifications, audit] = await Promise.all([
+  const [holds, crossLinks] = await Promise.all([
+    prisma.legalHold.count({ where: { userId: { in: [keepUserId, mergeUserId] }, releasedAt: null } }),
+    prisma.guardianship.count({ where: { OR: [{ guardianUserId: keepUserId, studentUserId: mergeUserId }, { guardianUserId: mergeUserId, studentUserId: keepUserId }] } }),
+  ]);
+  if (holds) conflicts.push({ code: "LEGAL_HOLD", detail: "One of the accounts is under a legal hold" });
+  if (crossLinks) conflicts.push({ code: "GUARDIAN_OF_EACH_OTHER", detail: "One account is the other's parent or child" });
+  const [mk, mm, lk, lm, student, tutor, guardOf, guardBy, feeAsStudent, feeAsPayer, payments, sessions, activity, notifications, audit, chats, support, bank] = await Promise.all([
     prisma.membership.findMany({ where: { userId: keepUserId }, select: { workspaceId: true } }),
     prisma.membership.findMany({ where: { userId: mergeUserId }, select: { workspaceId: true } }),
     prisma.learner.findMany({ where: { userId: keepUserId }, select: { workspaceId: true, enrollments: { select: { courseId: true } } } }),
@@ -546,6 +566,9 @@ export async function planMergeFor(keepUserId: string, mergeUserId: string) {
     prisma.activityLog.count({ where: { userId: mergeUserId } }),
     prisma.notification.count({ where: { userId: mergeUserId } }),
     prisma.auditLog.count({ where: { actorUserId: mergeUserId } }),
+    prisma.studyChat.count({ where: { studentUserId: mergeUserId } }),
+    prisma.supportQuery.count({ where: { requesterUserId: mergeUserId } }),
+    prisma.bankQuestion.count({ where: { ownerUserId: mergeUserId } }),
   ]);
   const kw = new Set(mk.map((m) => m.workspaceId));
   for (const m of mm) if (kw.has(m.workspaceId)) conflicts.push({ code: "SAME_WORKSPACE_MEMBER", detail: `Both are members of workspace ${m.workspaceId}` });
@@ -568,6 +591,9 @@ export async function planMergeFor(keepUserId: string, mergeUserId: string) {
     { table: "Invoice (student)", rows: feeAsStudent },
     { table: "Invoice (payer)", rows: feeAsPayer },
     { table: "Payment (payer)", rows: payments },
+    { table: "StudyChat", rows: chats },
+    { table: "SupportQuery", rows: support },
+    { table: "BankQuestion", rows: bank },
     { table: "Notification", rows: notifications },
     { table: "ActivityLog", rows: activity },
     { table: "AuditLog (actor, kept as is)", rows: audit },
