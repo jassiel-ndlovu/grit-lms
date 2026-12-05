@@ -5,7 +5,7 @@
  *   npx tsx scripts/seed-demo.ts            # wipe the previous demo, then seed
  *   npx tsx scripts/seed-demo.ts --wipe     # only wipe
  *
- * Re-runnable. It owns only its own rows: users `demo.*@example.test` and
+ * Re-runnable (a re-run signs the demo accounts out). It owns only its own rows: users `demo.*@example.test` and
  * workspaces with slug `demo-*`. Everything else in Preview (the
  * seed-preview accounts included) is left alone. Same target guard as
  * scripts/seed-fake.ts: never production.
@@ -633,6 +633,9 @@ async function seed(password: string) {
       { k: "mpho", days: 0, mark: 19 }, { k: "jordan", days: -1, late: true }, { k: "ethan", days: 1 },
     ],
   });
+  // Open this week with nothing handed in yet, so they count as "Due".
+  await assignment({ courseId: coding.id, title: "Lists challenge", description: "Write a program that keeps a list of marks and prints the highest, lowest and average.", due: 3, points: 15, entries: [] });
+  await assignment({ courseId: english.id, title: "Final essay draft", description: "Hand in your full draft for feedback before the final version.", due: 5, points: 20, entries: [] });
   await assignment({
     courseId: english.id, title: "Essay plan", description: "Hand in your PEEL plan for the argumentative essay.", due: -14, points: 10, weight: 20,
     entries: [{ k: "lerato", days: 1, mark: 8 }, { k: "amara", days: 2, mark: 9 }, { k: "priya", days: 1, mark: 10 }],
