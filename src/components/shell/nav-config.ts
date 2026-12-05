@@ -153,8 +153,9 @@ const BY_PERSONA: Record<Persona, NavSection[]> = {
     {
       label: "Money",
       items: [
-        // The billing admin pages until the money screens land (admin.md 4).
-        { label: "Billing", href: "/dashboard/admin/billing", icon: "billing", keywords: ["invoices", "trial", "comp", "credit note", "paystack", "refund"], requires: "admin.console", billing: true },
+        { label: "Revenue", href: "/dashboard/admin/money", icon: "analytics", keywords: ["mrr", "recurring", "collections", "money in", "churn"], requires: "admin.console", billing: true },
+        { label: "Payments", href: "/dashboard/admin/money/payments", icon: "billing", keywords: ["invoices", "refunds", "failed", "paystack", "reconciliation", "payouts"], requires: "admin.console", billing: true },
+        { label: "Workspace billing", href: "/dashboard/admin/billing", icon: "billing", keywords: ["trial", "comp", "credit note", "plan"], requires: "admin.console", billing: true },
         { label: "Discount codes", href: "/dashboard/admin/billing/discount-codes", icon: "fees", keywords: ["coupon", "promo", "redemptions"], requires: "admin.console", billing: true },
       ],
     },

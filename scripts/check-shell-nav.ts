@@ -89,8 +89,9 @@ check("an organisation's staff get Cover and Timesheets", staffIn("ORGANISATION"
 check("a solo tutor doesn't", [staffIn("SOLO"), staffIn(null)], [[], []]);
 check("a student in an organisation doesn't", staffIn("ORGANISATION", "learner"), []);
 const nexaAdmin = { persona: "admin" as const, permissions: ["admin.console" as const] };
-check("admin, billing off: no money links", hrefsOf(navSectionsFor(nexaAdmin)).some((h) => h.startsWith("/dashboard/admin/billing")), false);
-check("admin, billing on: money links", hrefsOf(navSectionsFor(nexaAdmin, { billing: true })).filter((h) => h.startsWith("/dashboard/admin/billing")), ["/dashboard/admin/billing", "/dashboard/admin/billing/discount-codes"]);
+const isMoney = (h: string) => h.startsWith("/dashboard/admin/billing") || h.startsWith("/dashboard/admin/money");
+check("admin, billing off: no money links", hrefsOf(navSectionsFor(nexaAdmin)).some(isMoney), false);
+check("admin, billing on: money links", hrefsOf(navSectionsFor(nexaAdmin, { billing: true })).filter(isMoney), ["/dashboard/admin/money", "/dashboard/admin/money/payments", "/dashboard/admin/billing", "/dashboard/admin/billing/discount-codes"]);
 check("admin sections", navSectionsFor(nexaAdmin, { billing: true }).map((s) => s.label ?? ""), ["", "Accounts", "Workspaces", "Money", "Operations", "Audit"]);
 check("Find courses lights itself, not Courses", activeHref("/dashboard/courses/browse", ["/dashboard/courses", "/dashboard/courses/browse"]), "/dashboard/courses/browse");
 check("a course page still lights Courses", activeHref("/dashboard/courses/abc", ["/dashboard/courses", "/dashboard/courses/browse"]), "/dashboard/courses");

@@ -95,9 +95,9 @@ export async function AdminHome({ firstName }: { firstName: string }) {
       <PageSection title="Money" description="Recurring is the paid platform invoices of the last 30 days; free-of-charge workspaces count R0.">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Tile label="Recurring per month" value={formatRand(k.mrrCents)} href={adminRoutes.money} />
-          <Tile label="Collected, last 30 days" value={formatRand(k.collected30dCents)} href={adminRoutes.money} />
-          <Tile label={`Failed payments, 7 days (${n(k.failedPayments7d.count)})`} value={formatRand(k.failedPayments7d.cents)} href={adminRoutes.money} tone={k.failedPayments7d.count ? "danger" : undefined} />
-          <Tile label="Overdue platform invoices" value={formatRand(k.overdueCents)} href={`${adminRoutes.money}?state=PAST_DUE`} tone={k.overdueCents ? "warning" : undefined} />
+          <Tile label="Collected, last 30 days" value={formatRand(k.collected30dCents)} href={`${adminRoutes.money}#collections`} />
+          <Tile label={`Failed payments, 7 days (${n(k.failedPayments7d.count)})`} value={formatRand(k.failedPayments7d.cents)} href={`${adminRoutes.payments}?status=FAILED`} tone={k.failedPayments7d.count ? "danger" : undefined} />
+          <Tile label="Overdue platform invoices" value={formatRand(k.overdueCents)} href={`${adminRoutes.platformInvoices}?overdue=yes`} tone={k.overdueCents ? "warning" : undefined} />
         </div>
       </PageSection>
 
@@ -124,7 +124,7 @@ export async function AdminHome({ firstName }: { firstName: string }) {
           <Tile label="Emails failed, 24 h" value={n(k.emailFailures24h)} tone={k.emailFailures24h ? "danger" : undefined} />
           <Tile label="Jobs failed, 24 h" value={n(k.jobFailures24h)} tone={k.jobFailures24h ? "danger" : undefined} />
           <Tile label="Webhooks failed, 24 h" value={n(k.webhookFailures24h)} tone={k.webhookFailures24h ? "danger" : undefined} />
-          <Tile label="Payment events failed, 24 h" value={n(k.providerEventFailures24h)} tone={k.providerEventFailures24h ? "danger" : undefined} />
+          <Tile label="Payment events failed, 24 h" value={n(k.providerEventFailures24h)} href={`${adminRoutes.events}?status=FAILED`} tone={k.providerEventFailures24h ? "danger" : undefined} />
         </div>
       </PageSection>
     </PageFrame>

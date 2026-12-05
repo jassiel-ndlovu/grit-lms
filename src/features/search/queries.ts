@@ -282,20 +282,19 @@ async function searchAsAdmin(q: string): Promise<SearchGroup[]> {
       id: i.id,
       title: i.number,
       subtitle: `${i.workspace.name} · ${word(i.status)} · ${rand(i.totalCents)}`,
-      // The student's Money tab lists it, until the fee invoice screens land.
-      href: adminRoutes.account(i.studentUserId, "money"),
+      href: adminRoutes.fee(i.id),
     }))),
     group("payments", "Payments", payments.map((p) => ({
       id: p.id,
       title: p.reference,
       subtitle: `${word(p.purpose)} · ${word(p.status)} · ${rand(p.amountCents)}`,
-      href: p.payerUserId ? adminRoutes.account(p.payerUserId, "money") : p.workspaceId ? adminRoutes.workspace(p.workspaceId, "billing") : adminRoutes.search(p.reference),
+      href: adminRoutes.payment(p.id),
     }))),
     group("codes", "Discount codes", codes.map((c) => ({
       id: c.id,
       title: c.code,
       subtitle: `${c.active ? "Active" : "Off"} · ${c.description}`,
-      href: adminRoutes.codes,
+      href: `${adminRoutes.redemptions}?discountCodeId=${encodeURIComponent(c.id)}`,
     }))),
   ]);
 }

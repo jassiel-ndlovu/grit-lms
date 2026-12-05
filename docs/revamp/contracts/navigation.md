@@ -117,7 +117,7 @@ The layout calls `getViewer()` once and passes `navSectionsFor(viewer)` to `AppS
 | --- | --- |
 | `learner` | Learning: Courses, Find courses, Calendar, Tests, Assignments, Grades (`grades.view`) |
 | `staff` | Teaching: Courses (`courses.edit`), Calendar, Tests, Assignments, Gradebook and Analytics (`grades.view`). People: Students and Join requests (`learners.invite`), Members (`members.invite`) |
-| `admin` | Accounts: Accounts. Workspaces: Workspaces. Money (with billing on): Billing, Discount codes. Operations: Support, Enquiries, Onboarding. Audit: Audit log. Every link needs `admin.console`; console pages also need `platformRole = NEXA_ADMIN` and are refused while impersonating |
+| `admin` | Accounts: Accounts. Workspaces: Workspaces. Money (with billing on): Revenue, Payments, Workspace billing, Discount codes; the Money ribbon adds Platform invoices, Dunning, Fee invoices, Refunds, Payouts, Recoveries, Redemptions, Plans and prices, Reconciliation, Payment events and Retention. Operations: Support, Enquiries, Onboarding. Audit: Audit log. Every link needs `admin.console`; console pages also need `platformRole = NEXA_ADMIN` and are refused while impersonating |
 | `guardian` | Learning: Calendar (one child at a time, `?child=`; #149) and Find courses (ask to join for a child). Children's pages come in Phase 1 |
 | `none` | Top and foot only |
 

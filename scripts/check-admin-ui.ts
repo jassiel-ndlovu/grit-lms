@@ -13,6 +13,7 @@ import { csvCell, csvFileName, toCsv } from "../src/components/admin/csv";
 import { canSubmit, confirmMatches, reasonProblem, undoLine, type ActionPreview } from "../src/components/admin/dialog-rules";
 import { attentionItems, type PlatformKpis } from "../src/components/admin/home-rules";
 import { minutesLeft } from "../src/components/admin/impersonation-time";
+import { DUNNING_FILTERS, PLATFORM_INVOICE_FILTERS, RECONCILE_PROBLEM, daysPastDue, endOfDay, moneyExportHref, statusOf, yesNo } from "../src/components/admin/money/money-labels";
 import { ACCOUNT_TABS, ADMIN_SECTIONS, adminPaletteLinks, adminRoutes, adminSectionFor, pickTab } from "../src/components/admin/routes";
 import { hasFilters, readFilters, withFilters } from "../src/components/admin/url-state";
 import { workspaceQueryInput, WORKSPACE_FILTERS } from "../src/components/admin/workspaces/workspace-labels";
@@ -115,6 +116,23 @@ check(
 const t0 = Date.parse("2026-12-05T10:00:00Z");
 check("minutes left rounds up", minutesLeft("2026-12-05T10:29:01Z", t0), 30);
 check("minutes left never negative", [minutesLeft("2026-12-05T09:00:00Z", t0), minutesLeft("not a date", t0)], [0, 0]);
+
+// --- Money screens ---------------------------------------------------------
+check("section of a money page", adminSectionFor("/dashboard/admin/money/payments/abc")?.key, "money");
+check("every money view is in the Money ribbon", [adminRoutes.money, adminRoutes.platformInvoices, adminRoutes.dunning, adminRoutes.fees, adminRoutes.payments, adminRoutes.refunds, adminRoutes.payouts, adminRoutes.redemptions, adminRoutes.tiers, adminRoutes.reconcile, adminRoutes.events].every((h) => ADMIN_SECTIONS.find((s) => s.key === "money")!.links.some((l) => l.href === h)), true);
+check(
+  "money export: no cursor, yes/no as booleans, renamed keys",
+  moneyExportHref("reconciliation", { cursor: "abc", all: "yes", from: "2026-11-01", purpose: undefined }, { all: "onlyMismatches" }),
+  "/api/admin/export/reconciliation?from=2026-11-01&onlyMismatches=true",
+);
+check("money export with no filters", moneyExportHref("payments", {}), "/api/admin/export/payments");
+check("invoice filters reject an unknown status", readFilters({ status: "BOGUS", overdue: "yes" }, PLATFORM_INVOICE_FILTERS).status, undefined);
+check("dunning stage filter leaves out NONE", readFilters({ stage: "NONE" }, DUNNING_FILTERS).stage, undefined);
+check("end of day", [endOfDay("2026-12-05"), endOfDay(undefined)], ["2026-12-05T23:59:59.999Z", undefined]);
+check("yes/no", [yesNo("yes"), yesNo("no"), yesNo(undefined)], [true, false, undefined]);
+check("days past due", [daysPastDue("2026-12-01T10:00:00Z", Date.parse("2026-12-05T10:00:00Z")), daysPastDue("2026-12-09T10:00:00Z", Date.parse("2026-12-05T10:00:00Z"))], [4, -4]);
+check("unknown status falls back to words", statusOf(RECONCILE_PROBLEM, "NEW_KIND"), { label: "new kind", tone: "neutral" });
+check("home failed payments link opens the failed list", attentionItems({ ...zero, failedPayments7d: { count: 2, cents: 1 } })[0].href, `${adminRoutes.payments}?status=FAILED`);
 
 console.log(failures ? `\n${failures} FAILED` : "\nALL PASS");
 process.exit(failures ? 1 : 0);
