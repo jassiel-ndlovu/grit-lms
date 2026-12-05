@@ -2,8 +2,7 @@
  * /dashboard/admin/money/fees/[id]: one parent fee invoice
  * (contracts/admin.md 4.3, adminGetFeeInvoice): lines, the payments
  * allocated to it, refunds, payments recorded outside Nexa, and its audit.
- * Read-only for now; void, adjust and mark-paid come with the money
- * action dialogs.
+ * Actions: change the due date, mark paid outside Nexa and void.
  */
 
 import Link from "next/link";
@@ -12,6 +11,7 @@ import { notFound } from "next/navigation";
 import { AdminFrame } from "@/components/admin/admin-frame";
 import { AuditTimeline, toAuditEntry } from "@/components/admin/audit-timeline";
 import { MiniTable } from "@/components/admin/mini-table";
+import { FeeInvoiceActions } from "@/components/admin/money/money-actions";
 import { Chip, Day, PersonLink, Rand, WsLink } from "@/components/admin/money/money-bits";
 import { FEE_INVOICE_STATUS, PAYMENT_STATUS, REFUND_STATUS } from "@/components/admin/money/money-labels";
 import { CopyId, JsonPane } from "@/components/admin/raw";
@@ -27,7 +27,7 @@ type Fee = Awaited<ReturnType<typeof adminGetFeeInvoice>>;
 
 export default async function FeeInvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { ctx } = await requireAdminPage(adminRoutes.fee(id));
+  const { ctx, canOverride } = await requireAdminPage(adminRoutes.fee(id));
   let inv: Fee;
   try {
     inv = await adminGetFeeInvoice({ id });
@@ -46,6 +46,7 @@ export default async function FeeInvoicePage({ params }: { params: Promise<{ id:
       title={inv.number}
       status={<Chip table={FEE_INVOICE_STATUS} value={inv.status} />}
       description={<CopyId id={inv.id} label="invoice id" />}
+      actions={<FeeInvoiceActions canOverride={canOverride} inv={{ id: inv.id, number: inv.number, status: inv.status, totalCents: inv.totalCents, paidCents: paidOnline + paidOffsite, dueAt: inv.dueAt }} />}
     >
       <div className="grid gap-6 lg:grid-cols-2">
         <PageSection title="Invoice">

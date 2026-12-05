@@ -121,9 +121,9 @@ export async function AdminHome({ firstName }: { firstName: string }) {
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           <Tile label="Open support queries" value={n(k.openSupportQueries)} href={adminRoutes.support} tone={k.openSupportQueries ? "warning" : undefined} />
           <Tile label="New enquiries, 7 days" value={n(k.newEnquiries7d)} href={adminRoutes.enquiries} />
-          <Tile label="Emails failed, 24 h" value={n(k.emailFailures24h)} tone={k.emailFailures24h ? "danger" : undefined} />
-          <Tile label="Jobs failed, 24 h" value={n(k.jobFailures24h)} tone={k.jobFailures24h ? "danger" : undefined} />
-          <Tile label="Webhooks failed, 24 h" value={n(k.webhookFailures24h)} tone={k.webhookFailures24h ? "danger" : undefined} />
+          <Tile label="Emails failed, 24 h" value={n(k.emailFailures24h)} href={`${adminRoutes.emails}?status=FAILED`} tone={k.emailFailures24h ? "danger" : undefined} />
+          <Tile label="Jobs failed, 24 h" value={n(k.jobFailures24h)} href={`${adminRoutes.jobs}?ok=no`} tone={k.jobFailures24h ? "danger" : undefined} />
+          <Tile label="Webhooks failed, 24 h" value={n(k.webhookFailures24h)} href={`${adminRoutes.webhooks}?status=FAILED`} tone={k.webhookFailures24h ? "danger" : undefined} />
           <Tile label="Payment events failed, 24 h" value={n(k.providerEventFailures24h)} href={`${adminRoutes.events}?status=FAILED`} tone={k.providerEventFailures24h ? "danger" : undefined} />
         </div>
       </PageSection>

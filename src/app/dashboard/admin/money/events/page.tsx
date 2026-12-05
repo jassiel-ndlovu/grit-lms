@@ -1,8 +1,7 @@
 /**
  * /dashboard/admin/money/events: what the card processor sent Nexa
  * (contracts/admin.md 4.7, adminListProviderEvents), with each payload.
- * Retrying a failed one comes with the money action dialogs. CSV kind
- * `provider-events`.
+ * A failed or stuck one can be retried. CSV kind `provider-events`.
  */
 
 import Link from "next/link";
@@ -10,6 +9,7 @@ import Link from "next/link";
 import { AdminFrame } from "@/components/admin/admin-frame";
 import { AdminTable, type AdminColumn, type AdminRow } from "@/components/admin/admin-table";
 import { FilterBar } from "@/components/admin/filter-bar";
+import { RetryEvent } from "@/components/admin/money/money-actions";
 import { Chip, Day, EmptyNote, IdFilterChips } from "@/components/admin/money/money-bits";
 import { EVENT_FILTERS, EVENT_STATUS, endOfDay, moneyExportHref, optionsOf } from "@/components/admin/money/money-labels";
 import { JsonPane } from "@/components/admin/raw";
@@ -57,6 +57,7 @@ export default async function ProviderEventsPage({ searchParams }: { searchParam
       <div key="d" className="min-w-56 space-y-1">
         {e.error ? <p className="text-destructive text-xs">{e.error}</p> : null}
         <JsonPane value={e.payload} title="Payload" />
+        {e.status === "FAILED" || e.status === "RECEIVED" ? <RetryEvent event={{ id: e.id, type: e.type, reference: e.reference }} /> : null}
       </div>,
     ],
     csv: [e.receivedAt, e.provider, e.type, e.reference, e.status, e.attempts, e.processedAt, e.error, e.id],

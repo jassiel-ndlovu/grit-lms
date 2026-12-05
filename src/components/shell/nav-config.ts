@@ -162,6 +162,7 @@ const BY_PERSONA: Record<Persona, NavSection[]> = {
     {
       label: "Operations",
       items: [
+        { label: "Platform health", href: "/dashboard/admin/ops", icon: "analytics", keywords: ["jobs", "cron", "email queue", "webhooks", "rate limits", "lockout", "drift"], requires: "admin.console" },
         { label: "Support", href: "/dashboard/admin/support", icon: "inbox", keywords: ["queries", "help", "feedback", "problems"], requires: "admin.console" },
         { label: "Enquiries", href: "/dashboard/admin/enquiries", icon: "inbox", keywords: ["contact form", "access requests", "leads", "organisations"], requires: "admin.console" },
         { label: "Onboarding", href: "/dashboard/admin/onboarding", icon: "users", keywords: ["organisations", "set up", "rollout", "branches"], requires: "admin.console" },

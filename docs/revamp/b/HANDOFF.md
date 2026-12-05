@@ -32,12 +32,13 @@ Done:
   - lists with URL filters and CSV: platform invoices (rows open the billing admin's invoice page), dunning, fee invoices, payments (Failed shows the last error), refunds, payouts, redemptions (`?discountCodeId=` is a code's detail), reconciliation (mismatches by default) and payment events with payloads;
   - fee invoice and payment detail pages; plans and prices over time;
   - home KPIs, "Needs attention" and admin search now link to these.
+- **Money actions:** on a fee invoice, change the due date, mark paid outside Nexa and void; hold and release a payout account; a new plan price (typed `KEY cents` confirm); retry a failed payment event.
+- **Operations** (`/dashboard/admin/ops/**`, admin.md 5): platform health (job health, email counts, service catalogue drift), the email queue with resend and stop (one email or all queued mail to an address), job runs with output, webhook deliveries with retry, and rate limits with clear. Every ops KPI on the home page now links to its list.
 - **Audit log:** filters by action family, actor, viewing-as admin, workspace, target and dates, with JSON per row and CSV.
 - `scripts/check-admin-ui.ts` covers URL filters, CSV escaping, the dialog rules, A's result codes, routes, palette links and the home list. `check-shell-nav.ts` is updated.
 
 Not done (next batches):
-- **Money actions:** the dialogs for A's `money-actions.ts` (void, adjust, mark paid, holds, new prices, provider event retry). The money pages are read-only until then.
-- **Operations:** email, jobs, webhooks, services and rate limits. Waiting on A's ops calls.
+- **More money actions:** platform invoice create, edit, issue, reissue and send; credit note and offsite payment voids; discount code edit and reactivate; usage caps (A's batch 4 caps panel). The existing billing admin pages keep their own actions meanwhile.
 - **Extra scope the owner added on 5 Dec:** staff roles and two-person approvals, admin sign-in rules, workspace caps panel, feature flags, closed billing periods, VAT and numbering, announcements (shell banner), abuse and rate limits, AI usage, data requests, retention and legal holds, support inbox timers. Each needs A's actions first.
 - Not checked in a browser yet: that needs this branch's Preview and the owner signed in as a Nexa admin.
 

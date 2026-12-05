@@ -188,3 +188,10 @@ export function moneyExportHref(kind: string, f: Record<string, string | undefin
 export function daysPastDue(dueIso: string, now: number): number {
   return Math.floor((now - new Date(dueIso).getTime()) / 86_400_000);
 }
+
+/** "1 250,50" or "1250.50" → cents, or null. */
+export function randToCents(s: string): number | null {
+  const t = s.replace(/[\sR]/g, "").replace(",", ".");
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
+  return Math.round(Number(t) * 100);
+}

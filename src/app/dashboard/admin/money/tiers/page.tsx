@@ -1,11 +1,12 @@
 /**
  * /dashboard/admin/money/tiers: plan prices over time (contracts/admin.md
  * 4.6, adminListTiers). Price rows are never edited: a new price is a new
- * row from a future date, which comes with the money action dialogs.
+ * row from a future date (New price).
  */
 
 import { AdminFrame } from "@/components/admin/admin-frame";
 import { MiniTable } from "@/components/admin/mini-table";
+import { AddTierPrice } from "@/components/admin/money/money-actions";
 import { Day, Rand } from "@/components/admin/money/money-bits";
 import { requireAdminPage } from "@/components/admin/require-admin";
 import { adminRoutes } from "@/components/admin/routes";
@@ -16,7 +17,7 @@ import { adminListTiers } from "@/features/admin/console/money-queries";
 export const metadata = { title: "Plans and prices · Nexa admin" };
 
 export default async function TiersPage() {
-  const { ctx } = await requireAdminPage(adminRoutes.tiers);
+  const { ctx, canOverride } = await requireAdminPage(adminRoutes.tiers);
   const tiers = await adminListTiers();
   const now = Date.now();
   const byKey = new Map<string, typeof tiers>();
@@ -28,7 +29,9 @@ export default async function TiersPage() {
       {[...byKey.entries()].map(([key, rows]) => {
         const current = rows.find((r) => r.current);
         return (
-          <PageSection key={key} title={`${current?.name ?? rows[0].name} (${key})`} description={current ? undefined : "No price is in force today."}>
+          <PageSection key={key} title={`${current?.name ?? rows[0].name} (${key})`} description={current ? undefined : "No price is in force today."}
+            actions={canOverride && (key === "CORE" || key === "PLUS" || key === "PRO") ? <AddTierPrice tier={{ key, name: (current ?? rows[rows.length - 1]).name, priceCents: (current ?? rows[rows.length - 1]).priceCents, aiMarksPerStudent: (current ?? rows[rows.length - 1]).aiMarksPerStudent }} /> : null}
+          >
             <MiniTable
               label={`${key} prices`}
               headers={["From", "To", "Price", "AI marks per learner", "State", "Id"]}

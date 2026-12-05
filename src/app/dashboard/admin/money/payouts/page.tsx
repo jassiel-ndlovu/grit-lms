@@ -1,8 +1,8 @@
 /**
  * /dashboard/admin/money/payouts: workspaces' payout accounts
  * (contracts/admin.md 4.5, adminListPayoutAccounts): status, any hold,
- * open recoveries and what was collected in the last 30 days. Holds and
- * releases come with the money action dialogs. CSV kind `payouts`.
+ * open recoveries and what was collected in the last 30 days, with Hold
+ * and Release. CSV kind `payouts`.
  */
 
 import Link from "next/link";
@@ -10,6 +10,7 @@ import Link from "next/link";
 import { AdminFrame } from "@/components/admin/admin-frame";
 import { AdminTable, type AdminColumn, type AdminRow } from "@/components/admin/admin-table";
 import { FilterBar } from "@/components/admin/filter-bar";
+import { PayoutHoldAction } from "@/components/admin/money/money-actions";
 import { Chip, Day, EmptyNote, IdFilterChips, Rand, WsLink } from "@/components/admin/money/money-bits";
 import { PAYOUT_FILTERS, PAYOUT_STATUS, moneyExportHref, optionsOf, yesNo } from "@/components/admin/money/money-labels";
 import { requireAdminPage } from "@/components/admin/require-admin";
@@ -30,6 +31,7 @@ const COLUMNS: AdminColumn[] = [
   { header: "Open recoveries", align: "right" },
   { header: "Collected, 30 days", align: "right" },
   { header: "Verified", hideBelow: "lg" },
+  { header: "" },
 ];
 
 export default async function PayoutsPage({ searchParams }: { searchParams: Promise<RawParams> }) {
@@ -65,6 +67,7 @@ export default async function PayoutsPage({ searchParams }: { searchParams: Prom
         <Rand cents={a.collected30dCents} />
       </Link>,
       <Day key="v" iso={a.verifiedAt} ctx={ctx} />,
+      <PayoutHoldAction key="act" account={{ id: a.id, businessName: a.businessName, hold: a.hold }} />,
     ],
     csv: [a.workspace.id, a.workspace.name, a.businessName, a.bankName, a.accountNumberLast4, a.status, a.hold ? "yes" : "no", a.hold?.reason ?? null, a.hold?.until ?? null, a.openRecoveriesCents, a.collected30dCents, a.verifiedAt, a.id],
   }));

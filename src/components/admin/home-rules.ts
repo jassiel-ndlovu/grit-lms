@@ -26,7 +26,7 @@ export interface PlatformKpis {
 export interface AttentionItem {
   key: string;
   label: string;
-  /** Null until the screen for it exists (the ops screens come with admin.md 5). */
+  /** Null when no screen lists it. */
   href: string | null;
   tone: "danger" | "warning";
 }
@@ -38,9 +38,9 @@ export function attentionItems(k: PlatformKpis): AttentionItem[] {
   const out: AttentionItem[] = [];
   if (k.failedPayments7d.count) out.push({ key: "payments", tone: "danger", label: `${plural(k.failedPayments7d.count, "payment", "payments")} failed in the last 7 days`, href: `${adminRoutes.payments}?status=FAILED` });
   if (k.providerEventFailures24h) out.push({ key: "events", tone: "danger", label: `${plural(k.providerEventFailures24h, "payment event", "payment events")} failed to process today`, href: `${adminRoutes.events}?status=FAILED` });
-  if (k.jobFailures24h) out.push({ key: "jobs", tone: "danger", label: `${plural(k.jobFailures24h, "scheduled job", "scheduled jobs")} failed today`, href: null });
-  if (k.emailFailures24h) out.push({ key: "email", tone: "danger", label: `${plural(k.emailFailures24h, "email", "emails")} failed to send today`, href: null });
-  if (k.webhookFailures24h) out.push({ key: "webhooks", tone: "warning", label: `${plural(k.webhookFailures24h, "webhook delivery", "webhook deliveries")} failed today`, href: null });
+  if (k.jobFailures24h) out.push({ key: "jobs", tone: "danger", label: `${plural(k.jobFailures24h, "scheduled job", "scheduled jobs")} failed today`, href: `${adminRoutes.jobs}?ok=no` });
+  if (k.emailFailures24h) out.push({ key: "email", tone: "danger", label: `${plural(k.emailFailures24h, "email", "emails")} failed to send today`, href: `${adminRoutes.emails}?status=FAILED` });
+  if (k.webhookFailures24h) out.push({ key: "webhooks", tone: "warning", label: `${plural(k.webhookFailures24h, "webhook delivery", "webhook deliveries")} failed today`, href: `${adminRoutes.webhooks}?status=FAILED` });
   const pastDue = k.workspacesByState.PAST_DUE ?? 0;
   if (pastDue) out.push({ key: "pastdue", tone: "warning", label: `${plural(pastDue, "workspace is", "workspaces are")} past due`, href: `${adminRoutes.workspaces}?state=PAST_DUE` });
   if (k.openSupportQueries) out.push({ key: "support", tone: "warning", label: `${plural(k.openSupportQueries, "support query is", "support queries are")} open`, href: adminRoutes.support });

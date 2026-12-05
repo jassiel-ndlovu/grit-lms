@@ -36,7 +36,7 @@ const BEFORE: Record<LegacyRole, string[]> = {
   STUDENT: ["/dashboard", "/dashboard/notifications", "/dashboard/courses", "/dashboard/courses/browse", "/dashboard/calendar", "/dashboard/bookings", "/dashboard/tests", "/dashboard/assignments", "/dashboard/grades", "/dashboard/leaderboards", "/dashboard/referrals"],
   TUTOR: ["/dashboard", "/dashboard/notifications", "/dashboard/manage-courses", "/dashboard/calendar", "/dashboard/bookings", "/dashboard/cover", "/dashboard/tutor-tests", "/dashboard/assignments", "/dashboard/gradebook", "/dashboard/analytics", "/dashboard/leaderboards", "/dashboard/students", "/dashboard/at-risk", "/dashboard/join-requests", "/dashboard/reviews", "/dashboard/timesheets"],
   // The admin console's five sections since 5 Dec; Money needs billing on.
-  ADMIN: ["/dashboard", "/dashboard/notifications", "/dashboard/admin/accounts", "/dashboard/admin/workspaces", "/dashboard/admin/support", "/dashboard/admin/enquiries", "/dashboard/admin/onboarding", "/dashboard/admin/audit"],
+  ADMIN: ["/dashboard", "/dashboard/notifications", "/dashboard/admin/accounts", "/dashboard/admin/workspaces", "/dashboard/admin/ops", "/dashboard/admin/support", "/dashboard/admin/enquiries", "/dashboard/admin/onboarding", "/dashboard/admin/audit"],
   PARENT: ["/dashboard", "/dashboard/notifications", "/dashboard/calendar", "/dashboard/bookings", "/dashboard/courses/browse", "/dashboard/referrals"],
 };
 for (const role of Object.keys(BEFORE) as LegacyRole[]) {

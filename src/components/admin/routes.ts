@@ -38,7 +38,12 @@ export const adminRoutes = {
   recoveries: `${BASE}/billing/recoveries`,
   retention: `${BASE}/billing/retention`,
 
-  // Operations: email, jobs, webhooks and services follow with A's ops calls (admin.md 5).
+  // Operations (admin.md 5).
+  ops: `${BASE}/ops`,
+  emails: `${BASE}/ops/emails`,
+  jobs: `${BASE}/ops/jobs`,
+  webhooks: `${BASE}/ops/webhooks`,
+  rateLimits: `${BASE}/ops/rate-limits`,
   support: `${BASE}/support`,
   onboarding: `${BASE}/onboarding`,
   enquiries: `${BASE}/enquiries`,
@@ -118,6 +123,11 @@ export const ADMIN_SECTIONS: AdminSection[] = [
     key: "ops",
     label: "Operations",
     links: [
+      { label: "Platform health", href: adminRoutes.ops },
+      { label: "Email queue", href: adminRoutes.emails },
+      { label: "Job runs", href: adminRoutes.jobs },
+      { label: "Webhooks", href: adminRoutes.webhooks },
+      { label: "Rate limits", href: adminRoutes.rateLimits },
       { label: "Support", href: adminRoutes.support },
       { label: "Onboarding", href: adminRoutes.onboarding },
       { label: "Enquiries", href: adminRoutes.enquiries },
