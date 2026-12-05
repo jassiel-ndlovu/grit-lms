@@ -3,6 +3,12 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
+## 2026-12-06 Backlog saved, `revamp/b-backlog-notes`
+
+#297 (the admin console) is merged. Every open item from the entries below
+is now in `docs/revamp/b/BACKLOG.md`, for when the work is picked up again.
+Docs only.
+
 ## 2026-12-05 Nexa admin console, batches 1 to 6 and money actions, `revamp/b-admin-console`
 
 Built against A's `contracts/admin.md` Draft 2 and A's batch 2 (8.1, 8.2a). The branch merges A's `revamp/a-admin-console` (money and ops actions, the CSV route, migration 48) `revamp/a-admin-security` (#298: staff roles, approvals, admin sign-in rules) and `revamp/a-admin-books` (#299: the books, migration 50), all now merged into main. No migration of B's own, no env vars, no new packages. All in B's paths.
