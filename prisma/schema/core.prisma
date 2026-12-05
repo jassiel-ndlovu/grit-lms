@@ -440,3 +440,87 @@ model EmailChangeRequest {
 
   @@index([userId, createdAt])
 }
+
+// Trust and safety for the admin console (contracts/admin.md 8.9, 8.10).
+enum AuthEventKind {
+  SIGN_IN_FAILED
+  SIGN_IN_OK
+  SIGN_UP
+  LOCKED
+  UNLOCKED
+  BLOCKED_IP
+}
+
+/// Sign-in activity, for abuse checks. Raw IPs are cleared after 30 days.
+model AuthEvent {
+  id             String        @id @default(cuid())
+  kind           AuthEventKind
+  userId         String?
+  /// Keyed hash of the email or username typed, lower-cased. Never the identifier itself.
+  identifierHash String?       @db.VarChar(64)
+  ip             String?       @db.VarChar(64)
+  userAgent      String?       @db.VarChar(300)
+  createdAt      DateTime      @default(now())
+
+  @@index([kind, createdAt])
+  @@index([ip, createdAt])
+  @@index([identifierHash, createdAt])
+  @@index([userId, createdAt])
+}
+
+/// An address or range refused on sign-in and sign-up.
+model BlockedIp {
+  id          String    @id @default(cuid())
+  cidr        String    @db.VarChar(64)
+  reason      String    @db.VarChar(500)
+  expiresAt   DateTime?
+  createdById String
+  createdAt   DateTime  @default(now())
+  removedAt   DateTime?
+
+  @@index([removedAt])
+}
+
+enum AnnouncementKind {
+  INFO
+  WARNING
+  MAINTENANCE
+}
+
+/// A banner Nexa shows in the app. Targets combine with AND; an empty one matches everyone.
+model Announcement {
+  id           String           @id @default(cuid())
+  kind         AnnouncementKind
+  title        String           @db.VarChar(120)
+  /// Plain text.
+  body         String           @db.VarChar(1000)
+  linkUrl      String?          @db.VarChar(300)
+  startsAt     DateTime
+  endsAt       DateTime
+  /// Always false for MAINTENANCE.
+  dismissible  Boolean          @default(true)
+  /// learner, guardian, staff, admin
+  personas     String[]         @default([])
+  workspaceIds String[]         @default([])
+  branchIds    String[]         @default([])
+  tierKeys     TierKey[]        @default([])
+  createdById  String
+  archivedAt   DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  dismissals AnnouncementDismissal[]
+
+  @@index([startsAt, endsAt])
+}
+
+model AnnouncementDismissal {
+  announcementId String
+  userId         String
+  dismissedAt    DateTime @default(now())
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+
+  @@id([announcementId, userId])
+  @@index([userId])
+}
