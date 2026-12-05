@@ -15,6 +15,7 @@ import { canSubmit, confirmMatches, reasonProblem, undoLine, type ActionPreview 
 import { attentionItems, type PlatformKpis } from "../src/components/admin/home-rules";
 import { minutesLeft } from "../src/components/admin/impersonation-time";
 import { SETTLEMENT_FILTERS, bpsPercent, closeBlocker, dayBefore, isVatNumber, monthsBetween, percentToBps } from "../src/components/admin/money/books-labels";
+import { emptyLine, invoiceActionsFor, linesTotal, meterLabel, readCap, readLimit, readLines } from "../src/components/admin/money/invoice-labels";
 import { DUNNING_FILTERS, PLATFORM_INVOICE_FILTERS, RECONCILE_PROBLEM, daysPastDue, endOfDay, fillBuckets, moneyExportHref, randToCents, saBucket, statusOf, yesNo } from "../src/components/admin/money/money-labels";
 import { scheduleWords, untilExclusive, waitWords } from "../src/components/admin/ops/ops-labels";
 import { ACCOUNT_TABS, ADMIN_SECTIONS, adminPaletteLinks, adminRoutes, adminSectionFor, pickTab } from "../src/components/admin/routes";
@@ -194,6 +195,25 @@ check(
   moneyExportHref("reconciliation-items", { cursor: "c", status: undefined, kind: "FEE_MISMATCH", from: "2026-11-01" }),
   "/api/admin/export/reconciliation-items?from=2026-11-01&kind=FEE_MISMATCH",
 );
+
+// --- Console invoices, codes and caps -------------------------------------
+check("no lines is an error", readLines([emptyLine()]), { error: "Add at least one line." });
+check(
+  "lines read, blank rows skipped, kind kept",
+  readLines([{ description: " Set-up ", quantity: "2", unitRand: "R250", kind: "ADDON" }, emptyLine()]),
+  { lines: [{ description: "Set-up", quantity: 2, unitPriceCents: 25000, kind: "ADDON" }] },
+);
+check("a line without a price says which", readLines([{ description: "a", quantity: "1", unitRand: "x", kind: "" }]), { error: "Line 1's price must be an amount in rand, like 250 or 250.00." });
+check("a zero quantity is refused", "error" in readLines([{ description: "a", quantity: "0", unitRand: "1", kind: "" }]), true);
+check("lines total", linesTotal([{ description: "a", quantity: 2, unitPriceCents: 250 }, { description: "b", quantity: 1, unitPriceCents: 100 }]), 600);
+check(
+  "invoice actions by status",
+  ["DRAFT", "OPEN", "PAID", "VOID"].map((s) => invoiceActionsFor(s)),
+  [{ issue: true, send: false, reissue: true }, { issue: false, send: true, reissue: true }, { issue: false, send: true, reissue: false }, { issue: false, send: false, reissue: false }],
+);
+check("cap: empty is no cap, words refused", [readCap(""), readCap("1 000"), readCap("abc"), readCap("20000000")], [{ value: null }, { value: 1000 }, { error: "Enter a whole number, or leave it empty for no cap." }, { error: "At most 10 000 000." }]);
+check("limit: zero refused, empty is none", [readLimit(""), readLimit("5"), "error" in readLimit("0")], [{ value: null }, { value: 5 }, true]);
+check("meter in words", [meterLabel("AI_MARKS"), meterLabel("NEW_METER")], ["AI marking", "NEW_METER"]);
 
 console.log(failures ? `\n${failures} FAILED` : "\nALL PASS");
 process.exit(failures ? 1 : 0);

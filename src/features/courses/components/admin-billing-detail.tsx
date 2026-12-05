@@ -22,6 +22,7 @@ import { formatDate, type DateContext } from "@/lib/datetime";
 import { codeStatus, discountLabel, retentionSummary } from "../lib/admin-billing-ui";
 import { STATE_CHIP, TIER_LABEL, formatRand, invoiceChip, paymentLabel, type InvoicePayment } from "../lib/billing-ui";
 import { adminBillingRoutes } from "./admin-billing";
+import { EditDiscountCode, ReactivateDiscountCode } from "@/components/admin/money/code-actions";
 import { CourseTierOverride, DeactivateCodeButton, InvoiceActions, RefundButton } from "./admin-billing-dialogs";
 import { WorkspaceActions } from "./admin-workspace-actions";
 import { InvoiceLines } from "./billing-payments";
@@ -318,7 +319,14 @@ export function DiscountCodeTable({
                   <td className="py-2 pr-3">
                     <StatusChip tone={st.tone}>{st.label}</StatusChip>
                   </td>
-                  <td className="py-2 text-right">{canOverride && c.active ? <DeactivateCodeButton code={c} /> : null}</td>
+                  <td className="py-2 text-right">
+                    {canOverride ? (
+                      <span className="flex justify-end gap-1.5">
+                        <EditDiscountCode code={c} />
+                        {c.active ? <DeactivateCodeButton code={c} /> : <ReactivateDiscountCode code={c} />}
+                      </span>
+                    ) : null}
+                  </td>
                 </tr>
               );
             })}

@@ -19,6 +19,7 @@ import {
   statusOf,
   yesNo,
 } from "@/components/admin/money/money-labels";
+import { InvoiceRowActions } from "@/components/admin/money/invoice-actions";
 import { requireAdminPage } from "@/components/admin/require-admin";
 import { adminRoutes } from "@/components/admin/routes";
 import { readFilters, withFilters, type RawParams } from "@/components/admin/url-state";
@@ -36,10 +37,11 @@ const COLUMNS: AdminColumn[] = [
   { header: "Due" },
   { header: "Dunning", hideBelow: "lg" },
   { header: "Paid via", hideBelow: "lg" },
+  { header: "" },
 ];
 
 export default async function PlatformInvoicesPage({ searchParams }: { searchParams: Promise<RawParams> }) {
-  const { ctx } = await requireAdminPage(adminRoutes.platformInvoices);
+  const { ctx, perms } = await requireAdminPage(adminRoutes.platformInvoices);
   const f = readFilters(await searchParams, PLATFORM_INVOICE_FILTERS);
   const page = await adminListPlatformInvoices({
     status: f.status ? [f.status as never] : undefined,
@@ -58,7 +60,8 @@ export default async function PlatformInvoicesPage({ searchParams }: { searchPar
     const late = r.balanceCents > 0 && new Date(r.dueAt).getTime() < now;
     return {
       id: r.id,
-      href: adminRoutes.invoice(r.id),
+      // A draft has no invoice page yet; act on it from this row.
+      href: r.status === "DRAFT" ? undefined : adminRoutes.invoice(r.id),
       tone: r.status === "VOID" ? "muted" : late ? "danger" : undefined,
       cells: [
         <span key="n" className="font-mono text-xs">{r.number}</span>,
@@ -70,6 +73,7 @@ export default async function PlatformInvoicesPage({ searchParams }: { searchPar
         <Day key="d" iso={r.dueAt} ctx={ctx} />,
         r.dunningStage === "NONE" ? "—" : `${statusOf(DUNNING_STAGE, r.dunningStage).label}${r.attemptCount ? ` · ${r.attemptCount} tries` : ""}`,
         r.paidVia ? String(r.paidVia).toLowerCase() : "—",
+        perms.money ? <InvoiceRowActions key="a" inv={{ id: r.id, number: r.number, status: r.status, workspace: r.workspace.name }} /> : null,
       ],
       csv: [r.number, r.workspace.id, r.workspace.name, r.status, r.totalCents, r.paidCents, r.balanceCents, r.issuedAt, r.dueAt, r.paidAt, r.dunningStage, r.id],
     };
@@ -80,7 +84,7 @@ export default async function PlatformInvoicesPage({ searchParams }: { searchPar
       section="money"
       crumbs={[{ label: "Platform invoices" }]}
       title="Platform invoices"
-      description="What Nexa billed each workspace. Open one to send, reissue or record a payment."
+      description="What Nexa billed each workspace. Issue, send or re-issue from a row; open one to record a payment or refund. New one-off invoices start from a workspace's Billing tab."
     >
       <FilterBar
         searchKey={null}

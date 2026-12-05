@@ -24,6 +24,9 @@ import { Button } from "@/components/ui/button";
 import { PropertyList, PropertyRow } from "@/components/ui/property-list";
 import { adminGetWorkspace } from "@/features/admin/console/account-queries";
 import { EditWorkspaceTaxDetails } from "@/components/admin/money/books-actions";
+import { SetUsageCap } from "@/components/admin/money/code-actions";
+import { CreatePlatformInvoice } from "@/components/admin/money/invoice-actions";
+import { METER_LABEL, METERS } from "@/components/admin/money/invoice-labels";
 import { WorkspaceDetail } from "@/features/courses/components/admin-billing-detail";
 import { WorkspaceActions } from "@/features/courses/components/admin-workspace-actions";
 import { formatRand, type BillingState } from "@/features/courses/lib/billing-ui";
@@ -157,7 +160,8 @@ export default async function AdminWorkspacePage({ params, searchParams }: { par
         ws.billing ? (
           <div className="flex flex-col gap-3">
             {perms.money && ws.taxDetails ? (
-              <div className="flex justify-end">
+              <div className="flex flex-wrap justify-end gap-2">
+                <CreatePlatformInvoice workspace={{ id: w.id, name: w.name }} />
                 <EditWorkspaceTaxDetails workspace={{ id: w.id, name: w.name }} current={ws.taxDetails} />
               </div>
             ) : null}
@@ -194,13 +198,24 @@ export default async function AdminWorkspacePage({ params, searchParams }: { par
         <PageSection title="Usage and caps" description="This billing period's use of each metered service, against the cap.">
           <MiniTable
             label="Usage caps"
-            headers={["Meter", "Used", "Cap", "At the cap", "Set by"]}
+            headers={["Service", "Used", "Cap", "At the cap", "Set by", ""]}
             align={[undefined, "right", "right"]}
-            empty="No caps set."
-            rows={ws.usageCaps.map((c) => ({
-              key: c.meter,
-              cells: [c.meter, c.usedThisPeriod.toLocaleString("en-ZA"), c.limitQuantity === null ? "none" : c.limitQuantity.toLocaleString("en-ZA"), c.hardStop ? "Stops" : "Warns", String(c.source).toLowerCase()],
-            }))}
+            empty="No services are metered."
+            rows={METERS.map((m) => {
+              const c = ws.usageCaps.find((x) => x.meter === m);
+              const unit = METER_LABEL[m].unit;
+              return {
+                key: m,
+                cells: [
+                  METER_LABEL[m].label,
+                  c ? `${c.usedThisPeriod.toLocaleString("en-ZA")} ${unit}` : "—",
+                  c && c.limitQuantity !== null ? `${c.limitQuantity.toLocaleString("en-ZA")} ${unit}` : "No cap",
+                  c && c.limitQuantity !== null ? (c.hardStop ? "Stops" : "Warns") : "—",
+                  c ? (c.source === "ADMIN" ? "Nexa" : c.source === "TRIAL" ? "Trial limit" : "The workspace") : "—",
+                  perms.money ? <SetUsageCap key="a" workspace={{ id: w.id, name: w.name }} cap={{ meter: m, limitQuantity: c?.limitQuantity ?? null, hardStop: c?.hardStop ?? false, unit }} /> : null,
+                ],
+              };
+            })}
           />
         </PageSection>
       ) : null}

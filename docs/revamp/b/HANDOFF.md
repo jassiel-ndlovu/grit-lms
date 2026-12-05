@@ -3,9 +3,9 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
-## 2026-12-05 Nexa admin console, batches 1 to 3, `revamp/b-admin-console`
+## 2026-12-05 Nexa admin console, batches 1 to 3 and money actions, `revamp/b-admin-console`
 
-Built against A's `contracts/admin.md` Draft 2 and A's batch 2 (8.1, 8.2a). The branch merges A's `revamp/a-admin-console` (money and ops actions, the CSV route, migration 48) `revamp/a-admin-security` (#298: staff roles, approvals, admin sign-in rules) and `revamp/a-admin-books` (#299: the books, migration 50), so **it merges only after all three of A's PRs**. No migration of B's own, no env vars, no new packages. All in B's paths.
+Built against A's `contracts/admin.md` Draft 2 and A's batch 2 (8.1, 8.2a). The branch merges A's `revamp/a-admin-console` (money and ops actions, the CSV route, migration 48) `revamp/a-admin-security` (#298: staff roles, approvals, admin sign-in rules) and `revamp/a-admin-books` (#299: the books, migration 50), all now merged into main. No migration of B's own, no env vars, no new packages. All in B's paths.
 
 Done:
 - **Shell.**
@@ -49,16 +49,21 @@ Done:
   - Closed months (`/money/periods`): close (Finance) or reopen (Super admin) with the month typed, drafts and in-progress months explained, and the year's invoice number gaps;
   - VAT and numbering (`/money/tax`): Nexa's VAT details, changed with `VAT <rate in bps>` typed; a workspace's own invoice details from its Billing tab, prefilled from `adminGetWorkspace().taxDetails` (an emptied field is cleared);
   - `PERIOD_CLOSED` errors show A's message, which says to issue a credit note.
+- **More money actions** (admin.md 4.1, 4.2, 4.6):
+  - a one-off platform invoice from a workspace's Billing tab (lines, due date, draft or issued at once; one request id per dialog so a double submit makes one invoice);
+  - issue a draft, email an invoice, and void-and-re-issue (typed invoice number), from the Platform invoices rows and the invoice page. Draft rows don't link to an invoice page, which hides drafts;
+  - discount codes: edit (description, last day, uses allowed, and the value while unused) and turn back on;
+  - a workspace's Usage and caps tab lists every metered service, with Set cap (empty means no cap; warn or stop).
 - `scripts/check-admin-ui.ts` covers URL filters, CSV escaping, the dialog rules, A's result codes, routes, palette links and the home list. `check-shell-nav.ts` is updated.
 
 Not done (next batches):
-- **More money actions:** platform invoice create, edit, issue, reissue and send; credit note and offsite payment voids; discount code edit and reactivate; usage caps (A's batch 4 caps panel). The existing billing admin pages keep their own actions meanwhile.
+- **Still waiting on a read from A:** editing a console-made invoice's lines, voiding a credit note and voiding an offsite payment. The invoice read hides drafts and gives no ids for credit notes or offsite payments; asked A for `adminGetPlatformInvoiceDetail`. A discount code on a new invoice also waits for a code picker.
 - **Extra scope the owner added on 5 Dec:** workspace caps panel, feature flags, announcements (shell banner), abuse and rate limits, AI usage, data requests, retention and legal holds, support inbox timers. Each needs A's actions first.
 - Batches 2 and 3 checked on the branch Preview too: Approvals, Staff, Revenue, Settlement checks, Aging (platform and fees), Closed months, VAT and numbering, the home page and a workspace's invoice details dialog (opened, not saved). Filter selects now name the page's default instead of "All", and the sign-in form explains an admin-session sign-out.
 - Checked on the branch Preview (signed in as a Nexa admin): every console list, the account and workspace pages with all tabs, fee invoice and payment pages, revenue charts, and a fee invoice dialog opened without submitting. Not tried there: submitting any action or CSV export, since each writes an audit row to the Preview database.
 
 Blocked on the other agent:
-- A's backend PRs #296 (`revamp/a-admin-console`, migration 48), #298 (`revamp/a-admin-security`) and #299 (`revamp/a-admin-books`, migration 50) must merge first; this branch contains all three.
+- None: A's backend PRs #296, #298 and #299 are merged into main, and this branch has merged main.
 
 Questions for the owner: none yet. Checking the pages on the branch Preview needs you to sign in as a Nexa admin.
 

@@ -6,6 +6,7 @@
 
 import { notFound } from "next/navigation";
 
+import { InvoiceRowActions } from "@/components/admin/money/invoice-actions";
 import { adminGetPlatformInvoice, adminGetWorkspaceBilling } from "@/features/admin/billing-queries";
 import { requireAdminBillingPage } from "@/features/courses/billing-page";
 import { AdminBillingFrame, adminBillingRoutes } from "@/features/courses/components/admin-billing";
@@ -38,6 +39,11 @@ export default async function AdminInvoicePage({ params }: PageProps) {
       title={invoice.number}
       type="record"
     >
+      {canOverride ? (
+        <div className="mb-4 flex justify-end">
+          <InvoiceRowActions inv={{ id: invoice.id, number: invoice.number, status: invoice.status, workspace: ws.name }} />
+        </div>
+      ) : null}
       <AdminInvoiceDetail invoice={invoice} workspaceName={ws.name} ctx={ctx} canOverride={canOverride} canRefund={canRefund} />
     </AdminBillingFrame>
   );
