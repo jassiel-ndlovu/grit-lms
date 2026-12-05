@@ -61,6 +61,8 @@ model User {
   suspendedUntil          DateTime?
   suspendReason           String?    @db.VarChar(500)
   suspendedById           String?
+  /// Too many failed sign-ins, or locked by a Nexa admin (contracts/admin.md 8.10). Sign-in is refused until then.
+  lockedUntil             DateTime?
   /// The workspace whose staff made this account (a tutor-created student or parent). Only that workspace's staff may reset its password, issue sign-in codes or delete it. Null for accounts people made themselves: nobody else manages those.
   managedByWorkspaceId    String?
   managedByWorkspace      Workspace? @relation("ManagedUsers", fields: [managedByWorkspaceId], references: [id], onDelete: SetNull)
