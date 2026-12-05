@@ -16,6 +16,8 @@ export type BillingTemplateData = {
   "trial-ended": { workspaceName: string };
   dunning: { workspaceName: string; day: 0 | 3 | 7; invoiceNumber: string; totalCents: number; readOnlyOn: string };
   "read-only": { workspaceName: string; invoiceNumber: string; totalCents: number };
+  /** An invoice sent or re-sent from the admin console (contracts/admin.md 4.2). */
+  invoice: { workspaceName: string; invoiceNumber: string; totalCents: number; dueOn: string };
   receipt: { workspaceName: string; invoiceNumber: string; totalCents: number; paidOn: string; renewsOn: string; cardLast4: string | null };
   "deletion-warning": { workspaceName: string; daysLeft: number; deleteOn: string };
   /** A usage limit at 80% or 100% (design 03, section 8). */
@@ -106,6 +108,17 @@ export function renderBillingEmail<T extends BillingTemplate>(template: T, data:
           "Pay the invoice and everything opens again straight away.",
         ],
         "Pay now",
+      );
+    }
+    case "invoice": {
+      const d = data as BillingTemplateData["invoice"];
+      return render(
+        `Invoice ${d.invoiceNumber} from Nexa`,
+        [
+          `Invoice ${d.invoiceNumber} for ${d.workspaceName} is for ${rands(d.totalCents)}, due on ${d.dueOn}.`,
+          "You can see it, download it and pay it on the billing page.",
+        ],
+        "View and pay",
       );
     }
     case "receipt": {

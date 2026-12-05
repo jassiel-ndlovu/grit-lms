@@ -89,6 +89,8 @@ export async function authenticateApi(authorization: string | null, scope: ApiSc
   if (!row || row.revokedAt || (row.expiresAt && row.expiresAt <= now)) return { ok: false, status: 401, error: "This API key isn't valid. It may have been revoked or expired." };
   const scopes = validScopes(row.scopes);
   if (!scopes.includes(scope)) return { ok: false, status: 403, error: `This key can't read that. It needs the "${scope}" permission.` };
+  const ws = await prisma.workspace.findUnique({ where: { id: row.workspaceId }, select: { suspendedAt: true } });
+  if (ws?.suspendedAt) return { ok: false, status: 403, error: "This workspace is paused. Contact support." };
   if (!(await apiAccessAvailable(row.workspaceId))) return { ok: false, status: 403, error: API_UPSELL };
   const step = rateStep(row, now);
   await prisma.apiKey.update({ where: { id: row.id }, data: { minuteStart: step.minuteStart, minuteCount: step.minuteCount, lastUsedAt: now } });

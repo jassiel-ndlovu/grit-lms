@@ -136,7 +136,7 @@ export async function runBillingJob(opts: { provider?: PaymentProvider; now?: Da
 
   // 3. Renewals due.
   const due = await prisma.subscription.findMany({
-    where: { renewsAt: { lte: now }, workspace: { billingState: { in: ["ACTIVE", "COMPED"] } } },
+    where: { renewsAt: { lte: now }, workspace: { billingState: { in: ["ACTIVE", "COMPED"] }, suspendedAt: null } },
     select: { workspaceId: true, renewsAt: true, cancelAtPeriodEnd: true, workspace: { select: { billingState: true, name: true, timezone: true } } },
     orderBy: { renewsAt: "asc" },
     take: batch,

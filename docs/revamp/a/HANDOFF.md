@@ -3,6 +3,47 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
+## 2026-12-05 Admin console backend, batch 1, `revamp/a-admin-console`
+
+Contract: [contracts/admin.md](../contracts/admin.md). Draft 1 was merged in #295; this PR brings it to Draft 2. The UI is B's (`admin-ui-b`), built against it.
+
+**Done (batch 1):**
+- **Accounts** (`src/features/admin/console/account-*.ts`):
+  - search with CSV, the account 360, and the workspace search and 360;
+  - platform KPIs and the audit query;
+  - create accounts, workspaces and staff invites, and bulk import;
+  - suspend and unsuspend users; pause and resume workspaces;
+  - schedule, cancel or run a deletion;
+  - roles, memberships, teams, ownership transfer, guardianships and moving a learner;
+  - password reset, sessions, 2FA reset, email verification and email change;
+  - a merge dry run.
+- **Impersonation** (`impersonation*.ts`, `/api/admin/impersonation/stop`):
+  - 5 to 60 minutes in a separate session marked `impersonatedBy`;
+  - the admin's own session is kept aside and restored;
+  - every server action in the session is audited;
+  - password, email, 2FA, delete, paying and API keys are refused while it runs.
+- **Money** (`money-*.ts`):
+  - discount code edits, which never change a used code's value, plus per-workspace limits and allow-lists;
+  - console-made platform invoices: create, edit, issue, re-issue, send, void credit notes and void offsite payments. They share the gap-free `NX-` sequence and are marked `consoleMade`;
+  - fee invoices: void, adjust and mark paid offsite;
+  - payout holds, which checkout enforces;
+  - tier rows and usage caps;
+  - provider event retry;
+  - reconciliation, MRR, collections, failed payments and dunning, all with CSV.
+- **Ops** (`ops-*.ts`): catalogue drift, the email queue with resend and suppress, job health and runs, webhook delivery retry, rate limits, and CSV for everything at `GET /api/admin/export/<kind>`.
+- **Paused workspaces** refuse checkout and the API, and are skipped by renewals.
+- **Checks:** `scripts/check-admin-console.ts`, which is pure and runs in CI.
+- **Migration** `48_admin_console`, additive. The Preview build applies it.
+
+**Next:** batches 2 to 6 (contract section 8). Order: console security, books, usage, trust and safety, then privacy and support.
+
+**Blocked on the other agent:** nothing. B builds the pages against the contract.
+
+**Questions for the owner:**
+- OK to run `prisma migrate deploy` for `48_admin_console` on production after this deploys? It only adds columns.
+- Batch 6 retention rules ship disabled. Each one deletes production rows once it is on, so each needs your OK.
+- `adminDeleteNow` stays off until `ACCOUNT_DELETIONS=1` is set on production.
+
 ## 2026-11-25 Enquiries, outcomes and reviews, getting set up, brand in the shell (from B's backlog), `revamp/a-crm-outcomes-onboarding`
 
 The owner asked A to take more of B's backlog (claimed on #216). No migration.

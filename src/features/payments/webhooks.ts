@@ -10,6 +10,7 @@ import "server-only";
 import { Prisma } from "@/generated/prisma";
 import { prisma } from "@/lib/db";
 
+import { mapEvent } from "./provider/paystack";
 import { getProvider, InvalidSignatureError, type NormalisedEvent, type PaymentProvider } from "./provider";
 import { syncRecoveries } from "./recovery";
 import { markRefunded, settlePayment } from "./settle";
@@ -48,6 +49,19 @@ export async function handlePaystackWebhook(
     if (row.status === "PROCESSED" || row.status === "IGNORED") return { httpStatus: 200, outcome: "duplicate" };
   }
 
+  return processEvent(row.id, event, provider);
+}
+
+/**
+ * Applies a stored event (refunds and charges). Shared by the webhook and by
+ * the admin console's retry, which re-reads the stored payload.
+ */
+async function processEvent(
+  rowId: string,
+  event: Pick<NormalisedEvent, "type" | "reference" | "raw">,
+  provider: PaymentProvider,
+): Promise<WebhookResult> {
+  const row = { id: rowId };
   if ((event.type === "refund.processed" || event.type === "refund.failed") && event.reference) {
     const n = await applyRefundEvent(event.reference, event.type === "refund.processed" ? "PROCESSED" : "FAILED", event.raw);
     await prisma.paymentEvent.update({
@@ -103,4 +117,11 @@ async function applyRefundEvent(reference: string, status: "PROCESSED" | "FAILED
     await syncRecoveries(tx, payment.id);
     return targets.length;
   }, { timeout: 30_000 });
+}
+
+/** Admin retry: runs a stored event again without a new delivery (contracts/admin.md 4.7). */
+export async function handleStoredPaymentEvent(id: string, provider: PaymentProvider = getProvider()): Promise<string> {
+  const row = await prisma.paymentEvent.findUniqueOrThrow({ where: { id }, select: { id: true, type: true, reference: true, payload: true } });
+  const r = await processEvent(row.id, { type: mapEvent(row.type), reference: row.reference, raw: row.payload }, provider);
+  return r.outcome;
 }

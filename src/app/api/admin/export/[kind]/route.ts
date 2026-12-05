@@ -1,0 +1,99 @@
+/**
+ * CSV export for every admin console list (docs/revamp/contracts/admin.md 1,
+ * "CSV"). GET /api/admin/export/<kind>?<the list's filters>. Needs
+ * admin.console; writes one admin.export audit row. At most CSV_MAX_ROWS rows.
+ */
+
+import { NextResponse, type NextRequest } from "next/server";
+
+import { queryAuditFor, searchUsersFor, searchWorkspacesFor } from "@/features/admin/console/account-queries";
+import { audit, requireAdmin } from "@/features/admin/console/client";
+import { CSV_MAX_ROWS, toCsv } from "@/features/admin/console/core";
+import {
+  collectionsFor, dunningQueueFor, failedPaymentsFor, listFeeInvoicesFor, listPaymentsFor, listPlatformInvoicesFor, listProviderEventsFor, listRedemptionsFor,
+  listRefundsFor, mrrFor, payoutAccountsFor, reconcileFor, searchDiscountCodesFor,
+} from "@/features/admin/console/money-queries";
+import { listEmailsFor, listJobRunsFor, listWebhookDeliveriesFor } from "@/features/admin/console/ops-queries";
+import { prisma } from "@/lib/db";
+import { ViewerError } from "@/lib/viewer";
+
+export const dynamic = "force-dynamic";
+
+const max = { max: CSV_MAX_ROWS };
+/* eslint-disable @typescript-eslint/no-explicit-any -- filters come from the URL; each query reads only the keys it knows */
+type Filters = Record<string, any>;
+
+const EXPORTS: Record<string, (f: Filters) => Promise<unknown>> = {
+  users: (f) => searchUsersFor(f, max),
+  workspaces: (f) => searchWorkspacesFor(f, max),
+  audit: (f) => queryAuditFor(f, max),
+  "discount-codes": (f) => searchDiscountCodesFor(f, max),
+  redemptions: (f) => listRedemptionsFor(f, max),
+  "platform-invoices": (f) => listPlatformInvoicesFor(f, max),
+  dunning: (f) => dunningQueueFor(f, max),
+  "fee-invoices": (f) => listFeeInvoicesFor(f, max),
+  payments: (f) => listPaymentsFor(f, max),
+  "failed-payments": (f) => failedPaymentsFor(f, max),
+  refunds: (f) => listRefundsFor(f, max),
+  payouts: (f) => payoutAccountsFor(f, CSV_MAX_ROWS),
+  reconciliation: (f) => reconcileFor(f, max),
+  mrr: (f) => mrrFor(Number(f.months) || 12).then((r) => r.series),
+  collections: (f) => collectionsFor(f),
+  "provider-events": (f) => listProviderEventsFor(f, max),
+  emails: (f) => listEmailsFor(f, max),
+  "job-runs": (f) => listJobRunsFor({ ...f, ok: f.ok === undefined ? undefined : f.ok === "true" }, max),
+  "webhook-deliveries": (f) => listWebhookDeliveriesFor(f, max),
+};
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+const BOOLS = new Set(["onlyMismatches", "overdue", "suspended"]);
+
+/** Flattens one level: nested objects become `parent.child` columns; arrays become JSON. */
+function flatten(row: Record<string, unknown>, prefix = ""): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(row)) {
+    const key = prefix ? `${prefix}.${k}` : k;
+    if (v && typeof v === "object" && !Array.isArray(v) && !(v instanceof Date) && !prefix) Object.assign(out, flatten(v as Record<string, unknown>, key));
+    else out[key] = v instanceof Date ? v.toISOString() : v && typeof v === "object" ? JSON.stringify(v) : v;
+  }
+  return out;
+}
+
+export async function GET(req: NextRequest, { params }: { params: Promise<{ kind: string }> }) {
+  const { kind } = await params;
+  let admin;
+  try {
+    admin = await requireAdmin("read");
+  } catch (e) {
+    if (e instanceof ViewerError) return NextResponse.json({ error: "Not allowed" }, { status: e.code === "UNAUTHENTICATED" ? 401 : 403 });
+    throw e;
+  }
+  const run = EXPORTS[kind];
+  if (!run) return NextResponse.json({ error: `Unknown export: ${kind}` }, { status: 404 });
+
+  const filters: Record<string, unknown> = {};
+  for (const [k, v] of req.nextUrl.searchParams) {
+    if (k === "cursor" || k === "limit") continue;
+    filters[k] = BOOLS.has(k) ? v === "true" : v;
+  }
+  let result: unknown;
+  try {
+    result = await run(filters);
+  } catch (e) {
+    return NextResponse.json({ error: (e as Error).message.slice(0, 300) }, { status: 400 });
+  }
+  const raw = (Array.isArray(result) ? result : ((result as { rows?: unknown[]; items?: unknown[] }).rows ?? (result as { items?: unknown[] }).items ?? [])) as Record<string, unknown>[];
+  const rows = raw.slice(0, CSV_MAX_ROWS).map((r) => flatten(r));
+  const headers = [...new Set(rows.flatMap((r) => Object.keys(r)))];
+  const csv = toCsv(headers, rows.map((r) => headers.map((h) => r[h] ?? "")));
+
+  await prisma.$transaction((tx) => audit(tx, admin, { action: "admin.export", targetType: "Export", targetId: kind, reason: "CSV export", extra: { filters, rows: rows.length } }));
+  const stamp = new Date().toISOString().slice(0, 10);
+  return new NextResponse(csv, {
+    headers: {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="nexa-${kind}-${stamp}.csv"`,
+      "Cache-Control": "no-store",
+    },
+  });
+}
