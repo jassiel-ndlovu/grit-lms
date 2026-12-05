@@ -136,7 +136,7 @@ const BY_PERSONA: Record<Persona, NavSection[]> = {
   ],
   admin: [
     { items: [HOME, INBOX] },
-    // The Nexa admin console (5 Dec): five sections, each page's ribbon has
+    // The Nexa admin console (5 Dec): seven sections, each page's ribbon has
     // the section's other views (src/components/admin/routes.ts).
     {
       label: "Accounts",
@@ -166,6 +166,14 @@ const BY_PERSONA: Record<Persona, NavSection[]> = {
         { label: "Support", href: "/dashboard/admin/support", icon: "inbox", keywords: ["queries", "help", "feedback", "problems"], requires: "admin.console" },
         { label: "Enquiries", href: "/dashboard/admin/enquiries", icon: "inbox", keywords: ["contact form", "access requests", "leads", "organisations"], requires: "admin.console" },
         { label: "Onboarding", href: "/dashboard/admin/onboarding", icon: "users", keywords: ["organisations", "set up", "rollout", "branches"], requires: "admin.console" },
+      ],
+    },
+    {
+      label: "Trust and safety",
+      items: [
+        { label: "Sign-ins", href: "/dashboard/admin/safety", icon: "users", keywords: ["abuse", "failed sign-in", "sign-ups", "velocity", "ip", "block", "lockout", "locked"], requires: "admin.console" },
+        { label: "Flagged study chats", href: "/dashboard/admin/safety/chats", icon: "inbox", keywords: ["concern", "wellbeing", "safety", "risk", "student", "assistant"], requires: "admin.console" },
+        { label: "Announcements", href: "/dashboard/admin/safety/announcements", icon: "help", keywords: ["banner", "maintenance", "downtime", "notice", "news"], requires: "admin.console" },
       ],
     },
     {

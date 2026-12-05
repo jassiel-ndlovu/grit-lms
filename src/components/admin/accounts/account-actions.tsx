@@ -39,6 +39,7 @@ import {
   adminUnsuspendUser,
 } from "@/features/admin/console/account-actions";
 import { adminStartImpersonation } from "@/features/admin/console/impersonation-actions";
+import { adminLockUser, adminUnlockUser } from "@/features/admin/console/safety-actions";
 
 import { ActionDialog } from "../action-dialog";
 import { actionOutcome, isPendingText } from "../action-result";
@@ -64,13 +65,15 @@ export interface AccountSummary {
   sessions: number;
   deletionDueAt: string | null;
   suspendedUntil: string | null;
+  /** When a sign-in lock ends; undefined while the account read doesn't say. */
+  lockedUntil?: string | null;
   isSelf: boolean;
   soleOwnerOf: string[];
 }
 
 type Key =
   | "impersonate" | "suspend" | "unsuspend" | "reset" | "revoke" | "twofa" | "verify" | "unverify" | "email"
-  | "platform" | "legacy" | "link" | "schedule" | "cancelDeletion" | "deleteNow";
+  | "platform" | "legacy" | "link" | "schedule" | "cancelDeletion" | "deleteNow" | "lock" | "unlock";
 
 const preview = (p: Partial<ActionPreview> & Pick<ActionPreview, "changes" | "undoable">): ActionPreview => ({ warnings: [], ...p });
 const today = () => new Date().toISOString().slice(0, 10);
@@ -82,6 +85,7 @@ export function AccountActions({ a, perms, deletionsOn }: { a: AccountSummary; p
   const suspended = a.status === "suspended";
   const scheduled = a.status === "deletion_scheduled";
   const adminTarget = a.platformRole === "NEXA_ADMIN";
+  const locked = !!a.lockedUntil && new Date(a.lockedUntil) > new Date();
   // Each action needs its own permission (admin.md 8.2a); acting on another
   // Nexa admin also needs admin.override (Super admin).
   const may = (perm: boolean) => perm && !a.isSelf && (!adminTarget || perms.override);
@@ -91,6 +95,8 @@ export function AccountActions({ a, perms, deletionsOn }: { a: AccountSummary; p
     { group: "Access", key: "impersonate", label: "View as this person…", show: true, enabled: canImpersonate && !a.isSelf && !adminTarget && !suspended && !deleted },
     { group: "Access", key: "suspend", label: "Suspend…", show: !suspended && !deleted, enabled: may(perms.accounts), danger: true },
     { group: "Access", key: "unsuspend", label: "Unsuspend…", show: suspended, enabled: may(perms.accounts) },
+    { group: "Security", key: "lock", label: "Lock sign-in…", show: !deleted && !locked, enabled: may(perms.security), danger: true },
+    { group: "Security", key: "unlock", label: "Unlock sign-in…", show: !deleted && a.lockedUntil !== null && (a.lockedUntil === undefined || locked), enabled: may(perms.security) },
     { group: "Security", key: "reset", label: "Force a password reset…", show: !deleted, enabled: may(perms.accounts) },
     { group: "Security", key: "revoke", label: `Sign out everywhere (${a.sessions})…`, show: !deleted, enabled: may(perms.accounts) && a.sessions > 0 },
     { group: "Security", key: "twofa", label: "Reset two-factor…", show: a.twoFactorEnabled && !deleted, enabled: may(perms.security), danger: true },
@@ -239,6 +245,53 @@ function AccountDialog({ k, a, close, onCode }: { k: Key; a: AccountSummary; clo
           submitLabel="Unsuspend"
           loadPreview={async () => preview({ changes: [{ label: "Status", before: status, after: "Active" }], undoable: true, undoHint: "Suspend again." })}
           run={async (reason) => actionOutcome(await adminUnsuspendUser({ userId: a.id, reason }), "Unsuspended. They can sign in again.")}
+        />
+      );
+    case "lock":
+      return (
+        <ActionDialog
+          {...common}
+          destructive
+          title={`Lock ${a.name}'s sign-in`}
+          description="For a break-in or a run of bad sign-ins. They're signed out everywhere and can't sign in by any method until the lock ends. Unlike suspending, it ends by itself and nothing else about the account changes."
+          submitLabel="Lock sign-in"
+          previewKey={until}
+          fields={
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="lock-until">Until the end of (optional; 24 hours if empty)</Label>
+              <Input id="lock-until" type="date" min={today()} value={until} onChange={(e) => setUntil(e.target.value)} className="w-auto" />
+            </div>
+          }
+          loadPreview={async () =>
+            preview({
+              changes: [
+                { label: "Sign-in", before: "allowed", after: until ? `locked until the end of ${until}` : "locked for 24 hours" },
+                { label: "Sessions", before: `${a.sessions} signed in`, after: "all ended" },
+              ],
+              undoable: true,
+              undoHint: "Unlock from this page; their sessions don't come back, they sign in again.",
+            })
+          }
+          run={async (reason) =>
+            actionOutcome(await adminLockUser({ userId: a.id, ...(until ? { until: new Date(`${until}T23:59:59+02:00`).toISOString() } : {}), reason }), (d) => (d.changed ? "Locked. They're signed out everywhere." : "It was already locked until then."))
+          }
+        />
+      );
+    case "unlock":
+      return (
+        <ActionDialog
+          {...common}
+          title={`Unlock ${a.name}'s sign-in`}
+          description="Clears a lock, whether an admin set it or too many failed sign-ins did. They can sign in straight away."
+          submitLabel="Unlock"
+          loadPreview={async () =>
+            preview({
+              changes: [{ label: "Sign-in", before: a.lockedUntil ? `locked until ${new Date(a.lockedUntil).toLocaleString("en-ZA", { timeZone: "Africa/Johannesburg" })}` : "locked, if it is", after: "allowed" }],
+              undoable: true,
+              undoHint: "Lock it again.",
+            })
+          }
+          run={async (reason) => actionOutcome(await adminUnlockUser({ userId: a.id, reason }), (d) => (d.changed ? "Unlocked. They can sign in." : "It wasn't locked; nothing changed."))}
         />
       );
     case "reset":

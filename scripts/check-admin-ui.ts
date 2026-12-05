@@ -21,6 +21,7 @@ import { flagState, rolloutToBps } from "../src/components/admin/ops/flag-labels
 import { DUNNING_FILTERS, PLATFORM_INVOICE_FILTERS, RECONCILE_PROBLEM, daysPastDue, endOfDay, fillBuckets, moneyExportHref, randToCents, saBucket, statusOf, yesNo } from "../src/components/admin/money/money-labels";
 import { scheduleWords, untilExclusive, waitWords } from "../src/components/admin/ops/ops-labels";
 import { ACCOUNT_TABS, ADMIN_SECTIONS, adminPaletteLinks, adminRoutes, adminSectionFor, pickTab } from "../src/components/admin/routes";
+import { agentWords, audienceWords, badIds, cidrProblem, concernOf, isoToSast, readIds, sastToIso, SIGNIN_FILTERS } from "../src/components/admin/safety/safety-labels";
 import { APPROVAL_FILTERS, approvalActionLabel, previewValue, toActionPreview } from "../src/components/admin/team/team-labels";
 import { hasFilters, readFilters, withFilters } from "../src/components/admin/url-state";
 import { workspaceQueryInput, WORKSPACE_FILTERS } from "../src/components/admin/workspaces/workspace-labels";
@@ -88,7 +89,7 @@ check("account route default tab has no query", adminRoutes.account("u1"), "/das
 check("account route tab", adminRoutes.account("u1", "security"), "/dashboard/admin/accounts/u1?tab=security");
 check("pickTab falls back to the first", [pickTab(ACCOUNT_TABS, "money"), pickTab(ACCOUNT_TABS, "nope"), pickTab(ACCOUNT_TABS, undefined)], ["money", "profile", "profile"]);
 check("audit route with filters", adminRoutes.audit({ targetId: "u1", action: undefined }), "/dashboard/admin/audit?targetId=u1");
-check("sections in order", ADMIN_SECTIONS.map((s) => s.label), ["Accounts", "Workspaces", "Money", "Operations", "Audit", "Admin team"]);
+check("sections in order", ADMIN_SECTIONS.map((s) => s.label), ["Accounts", "Workspaces", "Money", "Operations", "Trust and safety", "Audit", "Admin team"]);
 check("section of a record page", adminSectionFor("/dashboard/admin/accounts/u1")?.key, "accounts");
 check("section of a billing page", adminSectionFor("/dashboard/admin/billing/recoveries")?.key, "money");
 check("no section outside the console", adminSectionFor("/dashboard/students"), null);
@@ -247,6 +248,33 @@ check("compact counts", [compactCount(950), compactCount(12_400), compactCount(2
 check("home flags AI caps reached", attentionItems({ ...zero, aiCapsReached: 2 }).map((a) => a.href), [adminRoutes.aiUsage]);
 check("ops pages for flags and AI sit in Operations", [adminSectionFor("/dashboard/admin/ops/flags/ai-marking")?.key, adminSectionFor("/dashboard/admin/ops/ai")?.key], ["ops", "ops"]);
 check("an invoice page sits in Money", adminSectionFor(adminRoutes.invoice("x"))?.key, "money");
+
+
+// Batch 5: trust and safety (admin.md 8.10a).
+check("cidr: plain v4 ok", cidrProblem("203.0.113.7"), null);
+check("cidr: v4 range ok", cidrProblem(" 203.0.113.0/24 "), null);
+check("cidr: v6 ok", cidrProblem("2001:db8::/48"), null);
+check("cidr: /0 refused", cidrProblem("0.0.0.0/0"), "A /0 range would block everyone.");
+check("cidr: too wide", cidrProblem("10.0.0.0/4"), "That range is too wide; block at most a /8.");
+check("cidr: bad octet", cidrProblem("300.1.1.1") !== null, true);
+check("cidr: empty", cidrProblem("  "), "Give an address or a range.");
+check("cidr: /33", cidrProblem("1.2.3.4/33"), "The range size can be at most 32.");
+check("audience: everyone", audienceWords({ personas: [], workspaceIds: [], branchIds: [], tierKeys: [] }), "Everyone");
+check("audience: mixed", audienceWords({ personas: ["learner", "guardian"], workspaceIds: ["a", "b"], branchIds: [], tierKeys: ["PLUS", "PRO"] }), "Students and Parents · 2 workspaces · Plus and Pro plans");
+check("audience: three personas", audienceWords({ personas: ["learner", "guardian", "staff"], workspaceIds: [], branchIds: ["x"], tierKeys: ["CORE"] }), "Students, Parents and Workspace staff · 1 branch · Core plan");
+check("readIds splits and dedupes", readIds(" a1, b2  a1 ;c3 "), ["a1", "b2", "c3"]);
+check("badIds", badIds(["ok_1", "no way", "x"]), ["no way"]);
+check("sastToIso", sastToIso("2026-12-05T08:00"), "2026-12-05T06:00:00.000Z");
+check("sastToIso rejects junk", sastToIso("tomorrow"), null);
+check("isoToSast round trip", isoToSast(sastToIso("2026-12-31T23:30")!), "2026-12-31T23:30");
+check("agentWords chrome on windows", agentWords("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36"), "Chrome on Windows");
+check("agentWords edge", agentWords("Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari/537.36 Edg/120.0"), "Edge on Windows");
+check("agentWords empty", agentWords(null), "—");
+check("concern unknown", concernOf("none").label, "Flagged");
+check("concern safety", concernOf("safety").tone, "danger");
+check("sign-in filters drop bad kind", readFilters({ kind: "NOPE", hours: "168" }, SIGNIN_FILTERS).kind, undefined);
+check("safety section for chat page", adminSectionFor("/dashboard/admin/safety/chats")?.key, "safety");
+check("safety routes", [adminRoutes.safety, adminRoutes.blockedIps, adminRoutes.flaggedChats, adminRoutes.announcements], ["/dashboard/admin/safety", "/dashboard/admin/safety/blocked", "/dashboard/admin/safety/chats", "/dashboard/admin/safety/announcements"]);
 
 console.log(failures ? `\n${failures} FAILED` : "\nALL PASS");
 process.exit(failures ? 1 : 0);

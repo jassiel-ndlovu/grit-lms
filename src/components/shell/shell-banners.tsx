@@ -5,17 +5,22 @@
  *    timer and Stop. A agreed (5 Dec) that B drops the "impersonation" item
  *    from A's accountBannersFor, so it isn't shown twice.
  * 2. A suspended organisation (admin.md 3.3: `viewer.workspace.suspended`).
- * 3. A's other account banners (verify email, billing), drawn as
+ * 3. Nexa's announcements (admin.md 8.9, 8.10a: getActiveAnnouncements),
+ *    maintenance first. If they can't be read, the page still loads.
+ * 4. A's other account banners (verify email, billing), drawn as
  *    AccountBanners draws them.
  *
  * Server component.
  */
 
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 import { PauseCircle } from "lucide-react";
 
 import { ImpersonationBanner } from "@/components/admin/impersonation-banner";
+import { AnnouncementBanners, type BannerAnnouncement } from "@/components/shell/announcement-banners";
 import { Button } from "@/components/ui/button";
+import { getActiveAnnouncements } from "@/features/notifications/announcements/actions";
 import { accountBannersFor, type BannerTone } from "@/features/workspaces/account-banners";
 import { ResendVerificationButton } from "@/features/workspaces/components/resend-verification-button";
 import type { Viewer } from "@/lib/viewer-core";
@@ -33,11 +38,21 @@ function isSuspended(viewer: Viewer): boolean {
   return w?.suspended === true;
 }
 
-export function ShellBanners({ viewer, now }: { viewer: Viewer; now?: Date }) {
+async function announcementsSafe(): Promise<BannerAnnouncement[]> {
+  try {
+    return await getActiveAnnouncements();
+  } catch (e) {
+    unstable_rethrow(e);
+    return [];
+  }
+}
+
+export async function ShellBanners({ viewer, now }: { viewer: Viewer; now?: Date }) {
   const others = accountBannersFor(viewer, now).filter((b) => b.id !== "impersonation");
   const imp = viewer.impersonatedBy;
   const suspended = isSuspended(viewer);
-  if (!imp && !suspended && others.length === 0) return null;
+  const announcements = await announcementsSafe();
+  if (!imp && !suspended && others.length === 0 && announcements.length === 0) return null;
 
   return (
     <div className="flex flex-col">
@@ -53,6 +68,7 @@ export function ShellBanners({ viewer, now }: { viewer: Viewer; now?: Date }) {
           </Button>
         </div>
       ) : null}
+      <AnnouncementBanners items={announcements} />
       {others.map((b) => (
         <div
           key={b.id}

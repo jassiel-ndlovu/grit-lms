@@ -51,6 +51,10 @@ export const adminRoutes = {
   flags: `${BASE}/ops/flags`,
   flag: (key: string) => `${BASE}/ops/flags/${encodeURIComponent(key)}`,
   aiUsage: `${BASE}/ops/ai`,
+  safety: `${BASE}/safety`,
+  blockedIps: `${BASE}/safety/blocked`,
+  flaggedChats: `${BASE}/safety/chats`,
+  announcements: `${BASE}/safety/announcements`,
   support: `${BASE}/support`,
   onboarding: `${BASE}/onboarding`,
   enquiries: `${BASE}/enquiries`,
@@ -97,7 +101,7 @@ export function pickTab<T extends string>(tabs: readonly T[], raw: unknown): T {
   return typeof raw === "string" && (tabs as readonly string[]).includes(raw) ? (raw as T) : tabs[0];
 }
 
-export type AdminSectionKey = "accounts" | "workspaces" | "money" | "ops" | "audit" | "team";
+export type AdminSectionKey = "accounts" | "workspaces" | "money" | "ops" | "safety" | "audit" | "team";
 
 export interface AdminSection {
   key: AdminSectionKey;
@@ -148,6 +152,16 @@ export const ADMIN_SECTIONS: AdminSection[] = [
       { label: "Support", href: adminRoutes.support },
       { label: "Onboarding", href: adminRoutes.onboarding },
       { label: "Enquiries", href: adminRoutes.enquiries },
+    ],
+  },
+  {
+    key: "safety",
+    label: "Trust and safety",
+    links: [
+      { label: "Sign-ins", href: adminRoutes.safety },
+      { label: "Blocked addresses", href: adminRoutes.blockedIps },
+      { label: "Flagged study chats", href: adminRoutes.flaggedChats },
+      { label: "Announcements", href: adminRoutes.announcements },
     ],
   },
   { key: "audit", label: "Audit", links: [{ label: "Audit log", href: adminRoutes.audit() }] },
