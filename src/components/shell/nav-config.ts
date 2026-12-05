@@ -136,7 +136,7 @@ const BY_PERSONA: Record<Persona, NavSection[]> = {
   ],
   admin: [
     { items: [HOME, INBOX] },
-    // The Nexa admin console (5 Dec): seven sections, each page's ribbon has
+    // The Nexa admin console (5 Dec): eight sections, each page's ribbon has
     // the section's other views (src/components/admin/routes.ts).
     {
       label: "Accounts",
@@ -174,6 +174,13 @@ const BY_PERSONA: Record<Persona, NavSection[]> = {
         { label: "Sign-ins", href: "/dashboard/admin/safety", icon: "users", keywords: ["abuse", "failed sign-in", "sign-ups", "velocity", "ip", "block", "lockout", "locked"], requires: "admin.console" },
         { label: "Flagged study chats", href: "/dashboard/admin/safety/chats", icon: "inbox", keywords: ["concern", "wellbeing", "safety", "risk", "student", "assistant"], requires: "admin.console" },
         { label: "Announcements", href: "/dashboard/admin/safety/announcements", icon: "help", keywords: ["banner", "maintenance", "downtime", "notice", "news"], requires: "admin.console" },
+      ],
+    },
+    {
+      label: "Privacy",
+      items: [
+        { label: "Data requests", href: "/dashboard/admin/privacy", icon: "users", keywords: ["popia", "gdpr", "export", "delete my data", "erasure", "subject access"], requires: "admin.console" },
+        { label: "Legal holds", href: "/dashboard/admin/privacy/holds", icon: "settings", keywords: ["litigation", "court", "preserve", "dispute"], requires: "admin.console" },
       ],
     },
     {

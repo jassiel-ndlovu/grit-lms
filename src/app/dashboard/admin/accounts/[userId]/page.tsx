@@ -9,6 +9,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { AccountActions, type AccountSummary } from "@/components/admin/accounts/account-actions";
+import { CreateDataRequest, PlaceLegalHold } from "@/components/admin/privacy/privacy-actions";
 import { KIND_LABEL, MEMBERSHIP_ROLE_LABEL, STATUS_LABEL, STATUS_TONE, daysUntil } from "@/components/admin/accounts/account-labels";
 import { MembershipActions, MoveLearner, RevokeSession, UnlinkGuardian } from "@/components/admin/accounts/account-row-actions";
 import { AdminFrame } from "@/components/admin/admin-frame";
@@ -59,6 +60,7 @@ export default async function AdminAccountPage({ params, searchParams }: { param
     sessions: acc.sessions.length,
     deletionDueAt: u.deletionDueAt,
     suspendedUntil: u.suspendedUntil,
+    lockedUntil: u.lockedUntil,
     isSelf: u.id === viewer.user.id,
     soleOwnerOf: acc.memberships.filter((m) => m.soleOwner).map((m) => m.workspace.name),
   };
@@ -71,7 +73,13 @@ export default async function AdminAccountPage({ params, searchParams }: { param
       eyebrow={u.kinds.length ? u.kinds.map((k) => KIND_LABEL[k]).join(" · ") : "Account"}
       title={u.name}
       status={<StatusChip tone={STATUS_TONE[u.status]}>{STATUS_LABEL[u.status]}</StatusChip>}
-      actions={<AccountActions a={summary} perms={perms} deletionsOn={accountDeletionsEnabled()} />}
+      actions={
+        <span className="flex flex-wrap gap-2">
+          {perms.delete && u.status !== "deleted" ? <CreateDataRequest person={{ id: u.id, name: u.name, email: u.email }} /> : null}
+          {perms.staff && u.status !== "deleted" && acc.legalHolds.length === 0 ? <PlaceLegalHold target={{ userId: u.id, name: u.name }} /> : null}
+          <AccountActions a={summary} perms={perms} deletionsOn={accountDeletionsEnabled()} />
+        </span>
+      }
       description={
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span>{u.emailIsPlaceholder ? `@${u.username ?? "no email"} (no email)` : u.email}</span>
@@ -81,6 +89,23 @@ export default async function AdminAccountPage({ params, searchParams }: { param
       tabs={ACCOUNT_TABS.map((t) => ({ label: ACCOUNT_TAB_LABEL[t], href: adminRoutes.account(u.id, t) }))}
       currentTab={adminRoutes.account(u.id, tab)}
     >
+      {u.mergedIntoUserId ? (
+        <p role="status" className="bg-muted rounded-md border px-3 py-2 text-sm">
+          This account was merged into <Link className="font-medium hover:underline" href={adminRoutes.account(u.mergedIntoUserId)}>another account</Link>. Its records live there now.
+        </p>
+      ) : null}
+      {acc.legalHolds.map((h) => (
+        <p key={h.id} role="status" className="border-destructive/40 bg-destructive/10 text-destructive rounded-md border px-3 py-2 text-sm">
+          Legal hold since {formatDate(h.createdAt, ctx)}: &ldquo;{h.reason}&rdquo;. It can&apos;t be deleted or merged.{" "}
+          <Link className="font-medium underline underline-offset-2" href={`${adminRoutes.legalHolds}?userId=${u.id}`}>Legal holds</Link>
+        </p>
+      ))}
+      {u.lockedUntil ? (
+        <p role="status" className="border-warning/40 bg-warning/10 rounded-md border px-3 py-2 text-sm">
+          Sign-in is locked until {formatDateTime(u.lockedUntil, ctx)}, by an admin or after too many failed sign-ins.{" "}
+          <Link className="font-medium underline underline-offset-2" href={`${adminRoutes.safety}?userId=${u.id}`}>Their sign-ins</Link>
+        </p>
+      ) : null}
       {u.suspension ? (
         <p role="status" className="border-destructive/40 bg-destructive/10 text-destructive rounded-md border px-3 py-2 text-sm">
           Suspended {formatDate(u.suspension.at, ctx)} by {u.suspension.by.name}

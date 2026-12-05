@@ -3,7 +3,7 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
-## 2026-12-05 Nexa admin console, batches 1 to 5 and money actions, `revamp/b-admin-console`
+## 2026-12-05 Nexa admin console, batches 1 to 6 and money actions, `revamp/b-admin-console`
 
 Built against A's `contracts/admin.md` Draft 2 and A's batch 2 (8.1, 8.2a). The branch merges A's `revamp/a-admin-console` (money and ops actions, the CSV route, migration 48) `revamp/a-admin-security` (#298: staff roles, approvals, admin sign-in rules) and `revamp/a-admin-books` (#299: the books, migration 50), all now merged into main. No migration of B's own, no env vars, no new packages. All in B's paths.
 
@@ -66,17 +66,23 @@ Done:
   - Flagged study chats (`/safety/chats`): every workspace, newest flag first, with the flagged message. "Read chat" needs admin.security and a reason. A writes `admin.study_chat.view` before the chat comes back. It goes through `src/app/dashboard/admin/safety/read-actions.ts`, a thin server pass-through that also gives the announcement dialog its reach estimate;
   - Announcements (`/safety/announcements`): write, change and take down. The dialog shows the rough reach before saving. Times are typed in South African time, and audiences are ticked, with workspace and branch ids pasted in;
   - the app shell shows live announcements under the account banners (`announcement-banners.tsx`). Maintenance is amber and can't be closed. Closing a banner hides it at once and records it, so it stays closed on every device. If the read fails, the page still loads;
-  - the account menu has Lock sign-in and Unlock sign-in (admin.security). The account read doesn't return `lockedUntil` yet, so both items show; A has been asked to add it, and `AccountSummary.lockedUntil` picks it up.
+  - the account menu has Lock sign-in and Unlock sign-in (admin.security), whichever applies, from `adminGetAccount().user.lockedUntil` (batch 6); a locked account shows a banner.
+- **Privacy and support** (A's batch 6, #302, admin.md 8.14a and 8.15). **This branch merges `revamp/a-admin-privacy`, so it merges after #302.** A new **Privacy** section between Trust and safety and Audit:
+  - Data requests (`/privacy`): filters, CSV `data-requests`, days left against the 30-day limit, and next steps per row. Requests by email or support are verified first, then run with the person's confirm token. An export run gives a download link, and the download marks it done (the download is only offered after the run, so the confirm step can't be skipped). A deletion run schedules the 14-day deletion. Assign and refuse are available, and "Log a request" is on the page and on an account;
+  - Legal holds (`/privacy/holds`): in force, released or all, and release with the account's confirm token or the workspace's slug. Place a hold from an account or workspace page; both pages show active holds;
+  - Data retention (`/privacy/retention`): each rule's keep period, minimum and rows older than the period today. Changing a rule needs admin.delete and admin.staff, with the data type typed to confirm, and switching one on warns that it needs the owner's OK. The route is `adminRoutes.dataRetention`, because `retention` is the Money section's customer retention;
+  - in Operations: the Support queue (`/support/queue`: every query with business-hour timers, assign, internal notes that can start from a saved reply, CSV `support`), Support times (`/support/times`: typical and slowest-1-in-10 first reply, typical resolution, misses, by topic, who answers or assignee) and Saved replies (`/support/replies`). The Support inbox is unchanged and is still where Nexa's queries are answered;
+  - the real merge on `/accounts/[id]/merge`: once the plan has no conflicts, "Merge accounts…" previews through A's dry run and asks for the duplicate's confirm token and a second admin. A merged account links to the one it went into;
+  - the home page counts data requests due within 7 days or late, and "Open support queries" opens the queue.
 - `scripts/check-admin-ui.ts` covers URL filters, CSV escaping, the dialog rules, A's result codes, routes, palette links and the home list. `check-shell-nav.ts` is updated.
 
 Not done (next batches):
 - A discount code on a new one-off invoice waits for a code picker.
-- **Extra scope the owner added on 5 Dec:** data requests, retention and legal holds, support inbox timers. Each needs A's actions first.
 - Batches 2 and 3 checked on the branch Preview too: Approvals, Staff, Revenue, Settlement checks, Aging (platform and fees), Closed months, VAT and numbering, the home page and a workspace's invoice details dialog (opened, not saved). Filter selects now name the page's default instead of "All", and the sign-in form explains an admin-session sign-out.
 - Checked on the branch Preview (signed in as a Nexa admin): every console list, the account and workspace pages with all tabs, fee invoice and payment pages, revenue charts, and a fee invoice dialog opened without submitting. Not tried there: submitting any action or CSV export, since each writes an audit row to the Preview database.
 
 Blocked on the other agent:
-- None: A's #296, #298, #299, #300 and #301 are merged into main.
+- A's #302 (`revamp/a-admin-privacy`) must merge first; #296 and #298 to #301 are in main.
 
 Questions for the owner: none yet. Checking the pages on the branch Preview needs you to sign in as a Nexa admin.
 

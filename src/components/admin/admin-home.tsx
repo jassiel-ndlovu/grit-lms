@@ -123,7 +123,7 @@ export async function AdminHome({ firstName }: { firstName: string }) {
 
       <PageSection title="Operations">
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-          <Tile label="Open support queries" value={n(k.openSupportQueries)} href={adminRoutes.support} tone={k.openSupportQueries ? "warning" : undefined} />
+          <Tile label="Open support queries" value={n(k.openSupportQueries)} href={adminRoutes.supportQueue} tone={k.openSupportQueries ? "warning" : undefined} />
           <Tile label="New enquiries, 7 days" value={n(k.newEnquiries7d)} href={adminRoutes.enquiries} />
           <Tile label="Emails failed, 24 h" value={n(k.emailFailures24h)} href={`${adminRoutes.emails}?status=FAILED`} tone={k.emailFailures24h ? "danger" : undefined} />
           <Tile label="Jobs failed, 24 h" value={n(k.jobFailures24h)} href={`${adminRoutes.jobs}?ok=no`} tone={k.jobFailures24h ? "danger" : undefined} />
@@ -131,6 +131,7 @@ export async function AdminHome({ firstName }: { firstName: string }) {
           <Tile label="Payment events failed, 24 h" value={n(k.providerEventFailures24h)} href={`${adminRoutes.events}?status=FAILED`} tone={k.providerEventFailures24h ? "danger" : undefined} />
           <Tile label="AI cost today" value={usd(k.aiCostTodayMicroUsd ?? 0)} href={`${adminRoutes.aiUsage}?groupBy=day`} />
           <Tile label="At their AI spend cap" value={n(k.aiCapsReached ?? 0)} href={adminRoutes.aiUsage} tone={k.aiCapsReached ? "warning" : undefined} />
+          <Tile label="Data requests due, 7 days" value={n((k.dataRequestsDueSoon ?? 0) + (k.dataRequestsOverdue ?? 0))} href={adminRoutes.dataRequests} tone={k.dataRequestsOverdue ? "danger" : k.dataRequestsDueSoon ? "warning" : undefined} />
         </div>
       </PageSection>
     </PageFrame>

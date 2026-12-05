@@ -55,6 +55,12 @@ export const adminRoutes = {
   blockedIps: `${BASE}/safety/blocked`,
   flaggedChats: `${BASE}/safety/chats`,
   announcements: `${BASE}/safety/announcements`,
+  dataRequests: `${BASE}/privacy`,
+  legalHolds: `${BASE}/privacy/holds`,
+  dataRetention: `${BASE}/privacy/retention`,
+  supportQueue: `${BASE}/support/queue`,
+  supportTimes: `${BASE}/support/times`,
+  cannedReplies: `${BASE}/support/replies`,
   support: `${BASE}/support`,
   onboarding: `${BASE}/onboarding`,
   enquiries: `${BASE}/enquiries`,
@@ -101,7 +107,7 @@ export function pickTab<T extends string>(tabs: readonly T[], raw: unknown): T {
   return typeof raw === "string" && (tabs as readonly string[]).includes(raw) ? (raw as T) : tabs[0];
 }
 
-export type AdminSectionKey = "accounts" | "workspaces" | "money" | "ops" | "safety" | "audit" | "team";
+export type AdminSectionKey = "accounts" | "workspaces" | "money" | "ops" | "safety" | "privacy" | "audit" | "team";
 
 export interface AdminSection {
   key: AdminSectionKey;
@@ -150,6 +156,9 @@ export const ADMIN_SECTIONS: AdminSection[] = [
       { label: "Feature flags", href: adminRoutes.flags },
       { label: "AI usage", href: adminRoutes.aiUsage },
       { label: "Support", href: adminRoutes.support },
+      { label: "Support queue", href: adminRoutes.supportQueue },
+      { label: "Support times", href: adminRoutes.supportTimes },
+      { label: "Saved replies", href: adminRoutes.cannedReplies },
       { label: "Onboarding", href: adminRoutes.onboarding },
       { label: "Enquiries", href: adminRoutes.enquiries },
     ],
@@ -162,6 +171,15 @@ export const ADMIN_SECTIONS: AdminSection[] = [
       { label: "Blocked addresses", href: adminRoutes.blockedIps },
       { label: "Flagged study chats", href: adminRoutes.flaggedChats },
       { label: "Announcements", href: adminRoutes.announcements },
+    ],
+  },
+  {
+    key: "privacy",
+    label: "Privacy",
+    links: [
+      { label: "Data requests", href: adminRoutes.dataRequests },
+      { label: "Legal holds", href: adminRoutes.legalHolds },
+      { label: "Data retention", href: adminRoutes.dataRetention },
     ],
   },
   { key: "audit", label: "Audit", links: [{ label: "Audit log", href: adminRoutes.audit() }] },

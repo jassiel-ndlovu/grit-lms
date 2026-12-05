@@ -65,8 +65,8 @@ export interface AccountSummary {
   sessions: number;
   deletionDueAt: string | null;
   suspendedUntil: string | null;
-  /** When a sign-in lock ends; undefined while the account read doesn't say. */
-  lockedUntil?: string | null;
+  /** When a sign-in lock ends; null when not locked (A clears lapsed locks). */
+  lockedUntil: string | null;
   isSelf: boolean;
   soleOwnerOf: string[];
 }
@@ -96,7 +96,7 @@ export function AccountActions({ a, perms, deletionsOn }: { a: AccountSummary; p
     { group: "Access", key: "suspend", label: "Suspend…", show: !suspended && !deleted, enabled: may(perms.accounts), danger: true },
     { group: "Access", key: "unsuspend", label: "Unsuspend…", show: suspended, enabled: may(perms.accounts) },
     { group: "Security", key: "lock", label: "Lock sign-in…", show: !deleted && !locked, enabled: may(perms.security), danger: true },
-    { group: "Security", key: "unlock", label: "Unlock sign-in…", show: !deleted && a.lockedUntil !== null && (a.lockedUntil === undefined || locked), enabled: may(perms.security) },
+    { group: "Security", key: "unlock", label: "Unlock sign-in…", show: !deleted && locked, enabled: may(perms.security) },
     { group: "Security", key: "reset", label: "Force a password reset…", show: !deleted, enabled: may(perms.accounts) },
     { group: "Security", key: "revoke", label: `Sign out everywhere (${a.sessions})…`, show: !deleted, enabled: may(perms.accounts) && a.sessions > 0 },
     { group: "Security", key: "twofa", label: "Reset two-factor…", show: a.twoFactorEnabled && !deleted, enabled: may(perms.security), danger: true },

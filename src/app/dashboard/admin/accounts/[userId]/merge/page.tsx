@@ -1,8 +1,9 @@
 /**
- * /dashboard/admin/accounts/[userId]/merge?with=<otherId>: the merge dry
- * run (contracts/admin.md 3.5, adminPlanMerge). Draft 1 only plans: it
- * lists the rows that would move into this account and what stops it. The
- * merge itself comes with A's Draft 2, after the owner reviews real plans.
+ * /dashboard/admin/accounts/[userId]/merge?with=<otherId>: merge a
+ * duplicate into this account (contracts/admin.md 3.5, 8.15). The plan
+ * (adminPlanMerge) lists what would move and what stops it; the merge
+ * (adminMergeAccounts) needs admin.merge, the duplicate's confirm token and
+ * a second admin's approval. There is no unmerge.
  */
 
 import Link from "next/link";
@@ -12,27 +13,31 @@ import { AdminFrame } from "@/components/admin/admin-frame";
 import { FilterBar } from "@/components/admin/filter-bar";
 import { MiniTable } from "@/components/admin/mini-table";
 import { JsonPane } from "@/components/admin/raw";
+import { MergeAccounts } from "@/components/admin/privacy/privacy-actions";
 import { requireAdminPage } from "@/components/admin/require-admin";
 import { adminRoutes } from "@/components/admin/routes";
 import { readFilters } from "@/components/admin/url-state";
 import { PageSection } from "@/components/shell/page-frame";
 import { EmptyState } from "@/components/ui/empty-state";
-import { adminPlanMerge } from "@/features/admin/console/account-queries";
+import { adminGetAccount, adminPlanMerge } from "@/features/admin/console/account-queries";
 
 export const metadata = { title: "Merge accounts · Nexa admin" };
 
 export default async function MergePage({ params, searchParams }: { params: Promise<{ userId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { userId } = await params;
-  await requireAdminPage(adminRoutes.account(userId));
+  const { perms } = await requireAdminPage(adminRoutes.account(userId));
   const { with: other } = readFilters(await searchParams, { with: { kind: "id" } });
 
   let plan: Awaited<ReturnType<typeof adminPlanMerge>> | null = null;
+  let names: { keep: string; merge: string; mergeToken: string } | null = null;
   let problem: string | null = null;
   if (other) {
     if (other === userId) problem = "That's the same account. Paste the id of the duplicate.";
     else {
       try {
-        plan = await adminPlanMerge({ keepUserId: userId, mergeUserId: other });
+        const [p, k, m] = await Promise.all([adminPlanMerge({ keepUserId: userId, mergeUserId: other }), adminGetAccount({ userId }), adminGetAccount({ userId: other })]);
+        plan = p;
+        names = { keep: k.user.name, merge: m.user.name, mergeToken: m.user.confirmToken };
       } catch (e) {
         problem = e instanceof Error ? e.message.replace(/^[A-Z_]+:\s*/, "") : "We couldn't plan this merge.";
       }
@@ -46,7 +51,7 @@ export default async function MergePage({ params, searchParams }: { params: Prom
       type="record"
       crumbs={[{ label: "Account", href: adminRoutes.account(userId) }, { label: "Merge" }]}
       title="Merge two accounts"
-      description="See what would move from a duplicate account into this one, and what would stop it. Nothing changes on this page."
+      description="Move everything from a duplicate account into this one. Check the plan first: nothing changes until you ask to merge and a second admin approves."
     >
       <FilterBar searchKey="with" searchLabel="User id of the duplicate to merge in" />
       {problem ? <p role="alert" className="text-destructive text-sm">{problem}</p> : null}
@@ -69,9 +74,19 @@ export default async function MergePage({ params, searchParams }: { params: Prom
           <PageSection title="Rows that would move">
             <MiniTable label="Moves" headers={["Table", "Rows"]} align={[undefined, "right"]} empty="No rows would move." rows={plan.moves.map((m) => ({ key: m.table, cells: [<code key="t">{m.table}</code>, m.rows.toLocaleString("en-ZA")] }))} />
           </PageSection>
+          {plan.canMerge && names ? (
+            perms.merge ? (
+              <div className="flex flex-wrap items-center gap-3">
+                <MergeAccounts keep={{ id: userId, name: names.keep }} merge={{ id: plan.merge.id, name: names.merge, confirmToken: names.mergeToken }} />
+                <p className="text-muted-foreground text-sm">A second admin approves it on Approvals. There is no unmerge.</p>
+              </div>
+            ) : (
+              <p className="text-muted-foreground text-sm">Merging needs the merge permission.</p>
+            )
+          ) : null}
           <p className="text-muted-foreground text-sm">
-            Merging itself isn&apos;t switched on yet: it comes after the owner reviews a few plans like this one. To tidy up now, suspend or delete the duplicate from{" "}
-            <Link className="font-medium hover:underline" href={adminRoutes.account(other)}>its page</Link>.
+            Who-did-what history (audit rows, created by, decided by) stays as it was. The duplicate&apos;s{" "}
+            <Link className="font-medium hover:underline" href={adminRoutes.account(other)}>own page</Link> shows it as merged afterwards.
           </p>
           <JsonPane value={plan} title="Merge plan" />
         </>

@@ -35,8 +35,8 @@ check("trailing segment boundary", activeHref("/dashboard/testsuite", hrefs), nu
 const BEFORE: Record<LegacyRole, string[]> = {
   STUDENT: ["/dashboard", "/dashboard/notifications", "/dashboard/courses", "/dashboard/courses/browse", "/dashboard/calendar", "/dashboard/bookings", "/dashboard/tests", "/dashboard/assignments", "/dashboard/grades", "/dashboard/leaderboards", "/dashboard/referrals"],
   TUTOR: ["/dashboard", "/dashboard/notifications", "/dashboard/manage-courses", "/dashboard/calendar", "/dashboard/bookings", "/dashboard/cover", "/dashboard/tutor-tests", "/dashboard/assignments", "/dashboard/gradebook", "/dashboard/analytics", "/dashboard/leaderboards", "/dashboard/students", "/dashboard/at-risk", "/dashboard/join-requests", "/dashboard/reviews", "/dashboard/timesheets"],
-  // The admin console's seven sections since 5 Dec (Admin team last); Money needs billing on.
-  ADMIN: ["/dashboard", "/dashboard/notifications", "/dashboard/admin/accounts", "/dashboard/admin/workspaces", "/dashboard/admin/ops", "/dashboard/admin/support", "/dashboard/admin/enquiries", "/dashboard/admin/onboarding", "/dashboard/admin/safety", "/dashboard/admin/safety/chats", "/dashboard/admin/safety/announcements", "/dashboard/admin/audit", "/dashboard/admin/approvals", "/dashboard/admin/staff"],
+  // The admin console's eight sections since 5 Dec (Admin team last); Money needs billing on.
+  ADMIN: ["/dashboard", "/dashboard/notifications", "/dashboard/admin/accounts", "/dashboard/admin/workspaces", "/dashboard/admin/ops", "/dashboard/admin/support", "/dashboard/admin/enquiries", "/dashboard/admin/onboarding", "/dashboard/admin/safety", "/dashboard/admin/safety/chats", "/dashboard/admin/safety/announcements", "/dashboard/admin/privacy", "/dashboard/admin/privacy/holds", "/dashboard/admin/audit", "/dashboard/admin/approvals", "/dashboard/admin/staff"],
   PARENT: ["/dashboard", "/dashboard/notifications", "/dashboard/calendar", "/dashboard/bookings", "/dashboard/courses/browse", "/dashboard/referrals"],
 };
 for (const role of Object.keys(BEFORE) as LegacyRole[]) {
@@ -92,7 +92,7 @@ const nexaAdmin = { persona: "admin" as const, permissions: ["admin.console" as 
 const isMoney = (h: string) => h.startsWith("/dashboard/admin/billing") || h.startsWith("/dashboard/admin/money");
 check("admin, billing off: no money links", hrefsOf(navSectionsFor(nexaAdmin)).some(isMoney), false);
 check("admin, billing on: money links", hrefsOf(navSectionsFor(nexaAdmin, { billing: true })).filter(isMoney), ["/dashboard/admin/money", "/dashboard/admin/money/payments", "/dashboard/admin/billing", "/dashboard/admin/billing/discount-codes"]);
-check("admin sections", navSectionsFor(nexaAdmin, { billing: true }).map((s) => s.label ?? ""), ["", "Accounts", "Workspaces", "Money", "Operations", "Trust and safety", "Audit", "Admin team"]);
+check("admin sections", navSectionsFor(nexaAdmin, { billing: true }).map((s) => s.label ?? ""), ["", "Accounts", "Workspaces", "Money", "Operations", "Trust and safety", "Privacy", "Audit", "Admin team"]);
 check("Find courses lights itself, not Courses", activeHref("/dashboard/courses/browse", ["/dashboard/courses", "/dashboard/courses/browse"]), "/dashboard/courses/browse");
 check("a course page still lights Courses", activeHref("/dashboard/courses/abc", ["/dashboard/courses", "/dashboard/courses/browse"]), "/dashboard/courses");
 check("billing page lights Billing, not Settings", activeHref("/dashboard/settings/billing", ["/dashboard/settings", "/dashboard/settings/billing"]), "/dashboard/settings/billing");

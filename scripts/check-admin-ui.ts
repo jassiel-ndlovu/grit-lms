@@ -21,6 +21,7 @@ import { flagState, rolloutToBps } from "../src/components/admin/ops/flag-labels
 import { DUNNING_FILTERS, PLATFORM_INVOICE_FILTERS, RECONCILE_PROBLEM, daysPastDue, endOfDay, fillBuckets, moneyExportHref, randToCents, saBucket, statusOf, yesNo } from "../src/components/admin/money/money-labels";
 import { scheduleWords, untilExclusive, waitWords } from "../src/components/admin/ops/ops-labels";
 import { ACCOUNT_TABS, ADMIN_SECTIONS, adminPaletteLinks, adminRoutes, adminSectionFor, pickTab } from "../src/components/admin/routes";
+import { businessWords, completionWords, daysLeftWords, drNextSteps, keepWords, readAssignee } from "../src/components/admin/privacy/privacy-labels";
 import { agentWords, audienceWords, badIds, cidrProblem, concernOf, isoToSast, readIds, sastToIso, SIGNIN_FILTERS } from "../src/components/admin/safety/safety-labels";
 import { APPROVAL_FILTERS, approvalActionLabel, previewValue, toActionPreview } from "../src/components/admin/team/team-labels";
 import { hasFilters, readFilters, withFilters } from "../src/components/admin/url-state";
@@ -89,7 +90,7 @@ check("account route default tab has no query", adminRoutes.account("u1"), "/das
 check("account route tab", adminRoutes.account("u1", "security"), "/dashboard/admin/accounts/u1?tab=security");
 check("pickTab falls back to the first", [pickTab(ACCOUNT_TABS, "money"), pickTab(ACCOUNT_TABS, "nope"), pickTab(ACCOUNT_TABS, undefined)], ["money", "profile", "profile"]);
 check("audit route with filters", adminRoutes.audit({ targetId: "u1", action: undefined }), "/dashboard/admin/audit?targetId=u1");
-check("sections in order", ADMIN_SECTIONS.map((s) => s.label), ["Accounts", "Workspaces", "Money", "Operations", "Trust and safety", "Audit", "Admin team"]);
+check("sections in order", ADMIN_SECTIONS.map((s) => s.label), ["Accounts", "Workspaces", "Money", "Operations", "Trust and safety", "Privacy", "Audit", "Admin team"]);
 check("section of a record page", adminSectionFor("/dashboard/admin/accounts/u1")?.key, "accounts");
 check("section of a billing page", adminSectionFor("/dashboard/admin/billing/recoveries")?.key, "money");
 check("no section outside the console", adminSectionFor("/dashboard/students"), null);
@@ -275,6 +276,34 @@ check("concern safety", concernOf("safety").tone, "danger");
 check("sign-in filters drop bad kind", readFilters({ kind: "NOPE", hours: "168" }, SIGNIN_FILTERS).kind, undefined);
 check("safety section for chat page", adminSectionFor("/dashboard/admin/safety/chats")?.key, "safety");
 check("safety routes", [adminRoutes.safety, adminRoutes.blockedIps, adminRoutes.flaggedChats, adminRoutes.announcements], ["/dashboard/admin/safety", "/dashboard/admin/safety/blocked", "/dashboard/admin/safety/chats", "/dashboard/admin/safety/announcements"]);
+
+
+// Batch 6: privacy and support (admin.md 8.12 to 8.15).
+check("days left: late", daysLeftWords(-3), { text: "3 days late", tone: "danger" });
+check("days left: one late", daysLeftWords(-1).text, "1 day late");
+check("days left: today", daysLeftWords(0).text, "Due today");
+check("days left: soon", daysLeftWords(5), { text: "5 days left", tone: "warning" });
+check("days left: plenty", daysLeftWords(20).tone, "neutral");
+check("steps: email request not verified", drNextSteps({ status: "RECEIVED", via: "EMAIL", verifiedAt: null }), ["verify", "assign", "refuse"]);
+check("steps: verified", drNextSteps({ status: "IN_PROGRESS", via: "EMAIL", verifiedAt: "2026-12-01T00:00:00Z" }), ["run", "assign", "refuse"]);
+check("steps: self-service runs", drNextSteps({ status: "IN_PROGRESS", via: "SELF", verifiedAt: null })[0], "run");
+check("steps: done has none", drNextSteps({ status: "DONE", via: "SELF", verifiedAt: null }), []);
+check("completion: scheduled", completionWords({ scheduledFor: "2026-12-19T00:00:00Z" }), "Deletion scheduled for 2026-12-19");
+check("completion: export counts", completionWords({ counts: { grades: 3, messages: 1200 } }), `Exported ${(1203).toLocaleString("en-ZA")} records`);
+check("completion: unknown", completionWords({ x: 1 }), null);
+check("keep: days", keepWords(90), "90 days");
+check("keep: one day", keepWords(1), "1 day");
+check("keep: years", [keepWords(365), keepWords(730), keepWords(1826), keepWords(3653)], ["1 year", "2 years", "5 years", "10 years"]);
+check("business: minutes", businessWords(45), "45 min");
+check("business: hours", businessWords(200), "3 h 20 min");
+check("business: whole hours", businessWords(120), "2 h");
+check("business: days", [businessWords(1080), businessWords(1320)], ["2 days", "2 days 4 h"]);
+check("business: none", businessWords(null), "—");
+check("assignee filter", [readAssignee("none"), readAssignee("abc_1"), readAssignee("no way"), readAssignee(undefined)], ["none", "abc_1", undefined, undefined]);
+check("home flags late data requests first", attentionItems({ ...zero, dataRequestsOverdue: 1, dataRequestsDueSoon: 2, aiCapsReached: 1 }).map((a) => a.key).slice(0, 2), ["dr-late", "dr-soon"]);
+check("privacy section", adminSectionFor("/dashboard/admin/privacy/holds")?.key, "privacy");
+check("support queue is in operations", adminSectionFor("/dashboard/admin/support/queue")?.key, "ops");
+check("money retention keeps its route", adminRoutes.retention, "/dashboard/admin/billing/retention");
 
 console.log(failures ? `\n${failures} FAILED` : "\nALL PASS");
 process.exit(failures ? 1 : 0);

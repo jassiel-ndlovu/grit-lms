@@ -13,6 +13,7 @@ import { AdminFrame } from "@/components/admin/admin-frame";
 import { AuditTimeline, toAuditEntry } from "@/components/admin/audit-timeline";
 import { MiniTable } from "@/components/admin/mini-table";
 import { CopyId, JsonPane } from "@/components/admin/raw";
+import { PlaceLegalHold } from "@/components/admin/privacy/privacy-actions";
 import { requireAdminPage } from "@/components/admin/require-admin";
 import { WORKSPACE_TABS, WORKSPACE_TAB_LABEL, adminRoutes, pickTab } from "@/components/admin/routes";
 import { KIND_WS_LABEL, stateLabel, stateTone } from "@/components/admin/workspaces/workspace-labels";
@@ -71,6 +72,7 @@ export default async function AdminWorkspacePage({ params, searchParams }: { par
           <Button asChild size="sm" variant="outline">
             <Link href={`${adminRoutes.accounts}?workspaceId=${w.id}`}>People</Link>
           </Button>
+          {perms.staff && ws.legalHolds.length === 0 ? <PlaceLegalHold target={{ workspaceId: w.id, name: w.name }} /> : null}
           {perms.accounts ? <WorkspacePause workspace={{ id: w.id, name: w.name, paused: Boolean(w.suspended), members: ws.members.length }} /> : null}
           {billingOn && perms.money ? <WorkspaceActions workspace={{ workspaceId: w.id, name: w.name, state: w.billingState as BillingState }} /> : null}
         </div>
@@ -78,6 +80,12 @@ export default async function AdminWorkspacePage({ params, searchParams }: { par
       tabs={WORKSPACE_TABS.map((t) => ({ label: WORKSPACE_TAB_LABEL[t], href: adminRoutes.workspace(w.id, t) }))}
       currentTab={adminRoutes.workspace(w.id, tab)}
     >
+      {ws.legalHolds.map((h) => (
+        <p key={h.id} role="status" className="border-destructive/40 bg-destructive/10 text-destructive rounded-md border px-3 py-2 text-sm">
+          Legal hold since {formatDate(h.createdAt, ctx)}: &ldquo;{h.reason}&rdquo;. Retention rules skip this workspace&apos;s records.{" "}
+          <Link className="font-medium underline underline-offset-2" href={`${adminRoutes.legalHolds}?workspaceId=${w.id}`}>Legal holds</Link>
+        </p>
+      ))}
       {w.suspended ? (
         <p role="status" className="border-destructive/40 bg-destructive/10 text-destructive rounded-md border px-3 py-2 text-sm">
           Paused {formatDate(w.suspended.at, ctx)} by {w.suspended.by.name}: &ldquo;{w.suspended.reason}&rdquo;. Everyone in it can see but not change anything; card payments, API keys, webhooks and renewals are off.

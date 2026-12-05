@@ -25,6 +25,9 @@ export interface PlatformKpis {
   aiCostTodayMicroUsd?: number;
   /** Workspaces at their AI spend cap. */
   aiCapsReached?: number;
+  /** Open data requests due within 7 days, and past due (admin.md 8.14a). */
+  dataRequestsDueSoon?: number;
+  dataRequestsOverdue?: number;
 }
 
 export interface AttentionItem {
@@ -42,6 +45,9 @@ export function attentionItems(k: PlatformKpis, more: { pendingApprovals?: numbe
   const out: AttentionItem[] = [];
   // Other admins' requests waiting for a second admin (admin.md 8.2a); they expire.
   if (more.pendingApprovals) out.push({ key: "approvals", tone: "warning", label: `${plural(more.pendingApprovals, "request waits", "requests wait")} for your approval`, href: adminRoutes.approvals });
+  // The law gives 30 days to answer a data request.
+  if (k.dataRequestsOverdue) out.push({ key: "dr-late", tone: "danger", label: `${plural(k.dataRequestsOverdue, "data request is", "data requests are")} past the 30-day limit`, href: `${adminRoutes.dataRequests}?overdue=yes` });
+  if (k.dataRequestsDueSoon) out.push({ key: "dr-soon", tone: "warning", label: `${plural(k.dataRequestsDueSoon, "data request is", "data requests are")} due within 7 days`, href: adminRoutes.dataRequests });
   if (k.failedPayments7d.count) out.push({ key: "payments", tone: "danger", label: `${plural(k.failedPayments7d.count, "payment", "payments")} failed in the last 7 days`, href: `${adminRoutes.payments}?status=FAILED` });
   if (k.providerEventFailures24h) out.push({ key: "events", tone: "danger", label: `${plural(k.providerEventFailures24h, "payment event", "payment events")} failed to process today`, href: `${adminRoutes.events}?status=FAILED` });
   if (k.jobFailures24h) out.push({ key: "jobs", tone: "danger", label: `${plural(k.jobFailures24h, "scheduled job", "scheduled jobs")} failed today`, href: `${adminRoutes.jobs}?ok=no` });
