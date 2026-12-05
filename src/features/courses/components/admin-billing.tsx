@@ -23,7 +23,8 @@ export type PaymentVolume = Awaited<ReturnType<typeof adminGetPaymentVolume>>;
 
 export const adminBillingRoutes = {
   workspaces: "/dashboard/admin/billing",
-  workspace: (id: string) => `/dashboard/admin/billing/workspaces/${id}`,
+  // The admin console's workspace page, Billing tab (5 Dec).
+  workspace: (id: string) => `/dashboard/admin/workspaces/${encodeURIComponent(id)}?tab=billing`,
   invoice: (id: string) => `/dashboard/admin/billing/invoices/${id}`,
   discountCodes: "/dashboard/admin/billing/discount-codes",
   retention: "/dashboard/admin/billing/retention",

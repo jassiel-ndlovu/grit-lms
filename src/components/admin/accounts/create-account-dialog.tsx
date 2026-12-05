@@ -139,7 +139,6 @@ export function CreateAccountDialog({ canOverride, workspaceId: fixedWorkspace }
             email: email.trim() || undefined,
             username: email.trim() ? undefined : username.trim() || undefined,
             workspaceId: needsWs ? workspaceId.trim() : undefined,
-            membershipRole: kind === "tutor" ? "TUTOR" : kind === "staff" ? "ADMIN" : kind === "owner" ? "OWNER" : undefined,
             isMinor: kind === "student" ? isMinor : undefined,
             sendInvite: staffKind ? Boolean(email.trim()) && sendInvite : undefined,
             reason,

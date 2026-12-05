@@ -121,8 +121,10 @@ export function CreateWorkspaceDialog() {
           });
           const out = actionOutcome(r, (d) => `${name.trim()} made (${d.slug}).`);
           if ("error" in out) return out;
-          if (out.data.signInCode) {
-            setCode(out.data.signInCode);
+          // A returns the new owner's code beside the typed result (admin.md 1.1).
+          const code = (out.data as { signInCode?: string | null }).signInCode;
+          if (code) {
+            setCode(code);
             setGoTo(adminRoutes.workspace(out.data.workspaceId));
           } else router.push(adminRoutes.workspace(out.data.workspaceId));
           return out;

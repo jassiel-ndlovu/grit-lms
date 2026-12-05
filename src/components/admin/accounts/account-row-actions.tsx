@@ -149,7 +149,7 @@ export function MoveLearner({ learnerId, from, person, canOverride }: { learnerI
         };
       }}
       run={async (reason, confirm) =>
-        actionOutcome(await adminMoveLearner({ learnerId, toWorkspaceId: to, keepEnrolments: false, reason, confirm }), "Moved. Enrol them in the new workspace's courses.")
+        actionOutcome(await adminMoveLearner({ learnerId, toWorkspaceId: to, reason, confirm }), "Moved. Enrol them in the new workspace's courses.")
       }
     />
   );
