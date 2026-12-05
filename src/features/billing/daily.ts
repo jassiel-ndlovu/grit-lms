@@ -22,6 +22,7 @@
 
 import "server-only";
 
+import { platformAiAlert } from "@/features/admin/console/ai-alert";
 import { prisma } from "@/lib/db";
 import { drainEmailQueue } from "@/lib/email/queue";
 import type { PaymentProvider } from "@/features/payments/provider";
@@ -59,6 +60,8 @@ export type BillingRunResult = {
   capWarnings: number;
   emailsSent: number;
   emailsSuppressed: number;
+  /** The platform AI cost alert went out this run (contracts/admin.md 8.11; runs with BILLING off too). */
+  aiCostAlert?: boolean;
   errors: number;
   more: boolean;
 };
@@ -68,6 +71,12 @@ export async function runBillingJob(opts: { provider?: PaymentProvider; now?: Da
     trialEmails: 0, trialsEnded: 0, compsEnded: 0, cancelled: 0, renewalsPaid: 0, renewalsZero: 0, renewalsPending: 0,
     dunningStarted: 0, retriesPaid: 0, retriesFailed: 0, locked: 0, retentionWarnings: 0, retentionDue: 0, retentionDeleted: 0, capWarnings: 0, emailsSent: 0, emailsSuppressed: 0, errors: 0, more: false,
   };
+  try {
+    r.aiCostAlert = await platformAiAlert(opts.now ?? new Date());
+  } catch (e) {
+    r.errors++;
+    console.error("[billing] ai cost alert:", (e as Error).message);
+  }
   if (!isBillingEnabled()) return { ...r, skipped: "BILLING is off" };
 
   const now = opts.now ?? new Date();

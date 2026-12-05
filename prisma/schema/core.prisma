@@ -152,6 +152,10 @@ model AdminSettings {
   id                  String   @id @default("singleton")
   /// Refunds above this need a second admin (contracts/admin.md 8.1). R5,000.
   refundApprovalCents Int      @default(500000)
+  /// Alert Nexa admins when the platform's AI cost for a day passes this (contracts/admin.md 8.11).
+  dailyPlatformAlertUsd Int?
+  /// The Johannesburg day the alert last went out, "YYYY-MM-DD".
+  aiAlertSentOn       String?
   updatedById         String?
   updatedAt           DateTime @updatedAt
 }

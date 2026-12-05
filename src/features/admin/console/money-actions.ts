@@ -472,22 +472,35 @@ export const adminAddTierPrice = pricingClient
     }, TX));
   });
 
+/**
+ * Nexa's cap on a workspace meter (contracts/admin.md 8.3): while it lasts it
+ * alone applies, overriding the workspace's own. `until` ends it; null
+ * removes it now. AI_SPEND_CENTS is rand cents per billing period.
+ */
 export const adminSetUsageCap = moneyClient
-  .schema(z.object({ workspaceId: id, meter: z.enum(["ACTIVE_STUDENTS", "AI_MARKS", "LIVE_ROOM_MINUTES", "STORAGE_MB", "API_REQUESTS"]), limitQuantity: z.number().int().min(0).max(10_000_000).nullable(), hardStop: z.boolean().optional(), reason }))
+  .schema(z.object({
+    workspaceId: id, meter: z.enum(["ACTIVE_STUDENTS", "AI_MARKS", "LIVE_ROOM_MINUTES", "STORAGE_MB", "API_REQUESTS", "AI_SPEND_CENTS"]),
+    limitQuantity: z.number().int().min(0).max(10_000_000).nullable(), hardStop: z.boolean().optional(), until: isoDate.nullable().optional(), reason,
+  }))
   .action(async ({ parsedInput: p, ctx }) => {
     const admin = (ctx as { admin: Admin }).admin;
+    const until = p.until ? new Date(p.until) : null;
+    if (until && until <= new Date()) throw new AdminError("INVALID", "`until` has passed");
     return done(await prisma.$transaction(async (tx) => {
       const key = { workspaceId_meter_source: { workspaceId: p.workspaceId, meter: p.meter, source: "ADMIN" as const } } as Prisma.UsageCapWhereUniqueInput;
-      const cur = await tx.usageCap.findUnique({ where: key, select: { limitQuantity: true, hardStop: true } });
+      const row = await tx.usageCap.findUnique({ where: key, select: { limitQuantity: true, hardStop: true, until: true } });
+      const cur = row ? { limitQuantity: row.limitQuantity, hardStop: row.hardStop, until: row.until?.toISOString() ?? null } : null;
       if (p.limitQuantity === null) {
         if (!cur) return { changed: false, auditId: null };
         await tx.usageCap.delete({ where: key });
       } else {
         const hardStop = p.hardStop ?? cur?.hardStop ?? true;
-        if (cur && cur.limitQuantity === p.limitQuantity && cur.hardStop === hardStop) return { changed: false, auditId: null };
-        await tx.usageCap.upsert({ where: key, create: { workspaceId: p.workspaceId, meter: p.meter, source: "ADMIN", limitQuantity: p.limitQuantity, hardStop }, update: { limitQuantity: p.limitQuantity, hardStop } });
+        const nextUntil = p.until !== undefined ? until : (row?.until ?? null);
+        if (cur && cur.limitQuantity === p.limitQuantity && cur.hardStop === hardStop && (cur.until ?? null) === (nextUntil?.toISOString() ?? null)) return { changed: false, auditId: null };
+        const data = { limitQuantity: p.limitQuantity, hardStop, until: nextUntil, notifiedLevel: 0, notifiedPeriodStart: null };
+        await tx.usageCap.upsert({ where: key, create: { workspaceId: p.workspaceId, meter: p.meter, source: "ADMIN", ...data }, update: data });
       }
-      const auditId = await audit(tx, admin, { workspaceId: p.workspaceId, action: "admin.usage_cap.set", targetType: "Workspace", targetId: p.workspaceId, reason: p.reason, before: cur, after: p.limitQuantity === null ? null : { meter: p.meter, limitQuantity: p.limitQuantity, hardStop: p.hardStop } });
+      const auditId = await audit(tx, admin, { workspaceId: p.workspaceId, action: "admin.usage_cap.set", targetType: "Workspace", targetId: p.workspaceId, reason: p.reason, before: cur, after: p.limitQuantity === null ? null : { meter: p.meter, limitQuantity: p.limitQuantity, hardStop: p.hardStop ?? cur?.hardStop ?? true, until: p.until !== undefined ? (until?.toISOString() ?? null) : (cur?.until ?? null) } });
       return { changed: true, auditId };
     }, TX));
   });

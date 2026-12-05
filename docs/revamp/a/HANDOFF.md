@@ -3,6 +3,33 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
+## 2026-12-05 Admin console batch 4, usage, `revamp/a-admin-usage`
+
+**Production:** #299 merged. `50_admin_books` was then applied to production with the owner's OK. First the backup branch `backup-admin-books-20261205` was taken; `migrate status` showed only 50 pending. Production is up to date.
+
+**Done (contract 8.3, 8.4 and 8.11, as built in 8.11a):**
+- **Workspace caps:**
+  - A Nexa admin's cap overrides the workspace's own until `until`, and applies even with `BILLING` off.
+  - A new meter `AI_SPEND_CENTS` limits AI cost.
+  - Caps are now checked in AI help, AI marking, `hasService` and the upload token route.
+  - Which cap applies is one rule, in `billing/cap-rules.ts`.
+- **Feature flags:** `FeatureFlag` and `FeatureFlagWorkspace`, with kill switch, rollout share and per-workspace override. `hasService` reads them first; `services.md` rules 10 and 11.
+- **AI usage and cost:**
+  - usage by workspace, feature, model or day, and top spenders against their caps;
+  - a USD to ZAR rate for the console;
+  - an hourly platform cost alert, sent to Sentry;
+  - two new KPIs.
+- **Migration** `51_admin_usage`, additive.
+
+**Next:** batch 5, trust and safety (abuse and rate limits, announcements).
+
+**Blocked on the other agent:** B's usage screens are built against 8.11a.
+
+**Questions for the owner:**
+- OK to apply `51_admin_usage` to production right after the merge, as before?
+- Storage isn't metered, so a storage cap only bites at 0. Meter storage (sizes of uploaded files per workspace) in a later batch?
+- Should the platform AI alert email the Nexa admins as well as Sentry? Off production, mail would reach only the owner's inbox.
+
 ## 2026-12-05 Admin console batch 3, the books, `revamp/a-admin-books`
 
 **Production:** #298 merged. `49_admin_staff` was then applied to production with the owner's OK. First the backup branch `backup-admin-staff-20261205` was taken; `migrate status` showed only 49 pending. Production is up to date.
