@@ -12,3 +12,4 @@ issue. Changes to a contract go in their own pull request.
 | [navigation.md](navigation.md) | B | Draft 3 (2026-11-16) |
 | [editor.md](editor.md) | B | Draft 2 (2026-11-16) |
 | [term-reports.md](term-reports.md) | B | Draft 1 (2026-11-23) |
+| [admin.md](admin.md) | A | Draft 1 (2026-12-05) |
