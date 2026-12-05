@@ -3,6 +3,30 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
+## 2026-12-05 Admin console batch 2, console security, `revamp/a-admin-security`
+
+**Production:** #296 merged. `48_admin_console` was then applied to production with the owner's OK. First the backup branch `backup-admin-console-20261205` was taken; `migrate status` showed only 48 pending, and preview already had it. Production is up to date.
+
+**Done (contract 8.1, 8.2 and 8.2a):**
+- **Nexa staff roles:** `User.nexaStaffRole` is SUPPORT, FINANCE, ENGINEERING or SUPER_ADMIN; null counts as SUPER_ADMIN, so no backfill is needed.
+  - Each role maps to admin permissions in `viewer-core` (`NEXA_STAFF_PERMISSIONS`).
+  - Every console call now names its permission, including the older billing and workspace actions.
+  - New Nexa admins start as SUPPORT.
+- **Two-person approval** (`console/gated.ts`): delete now, ownership transfer, and refunds above the threshold (R5,000, in `AdminSettings`) are stored as `AdminApproval` requests.
+  - Another admin with `admin.approve` and the action's own permission approves, which runs the action, or rejects it.
+  - The run is refused if the preview changed. Requests expire after 24 hours.
+- **Admin sign-in rules** for every console call and the CSV route: `ADMIN_IP_ALLOWLIST` (CIDR, not set yet), sessions of at most 12 hours, and 30 minutes idle (`Session.adminSeenAt`). Two-step sign-in stays a reminder, not a requirement (owner, 2026-12-05): not every admin has it yet.
+- **Also:** `adminSearch`, `dryRun` previews on the four gated actions, staff and settings calls, and checks for roles, IP ranges, session limits and approvals in `scripts/check-admin-console.ts`.
+- **Migration** `49_admin_staff`, additive.
+
+**Next:** batch 3, the books (closed periods, VAT and tax invoices, settlement reconciliation, revenue metrics).
+
+**Blocked on the other agent:** B's screens need to catch `REAUTH_REQUIRED` and `IP_NOT_ALLOWED`. Old billing screens that use `can(viewer, "admin.override")` should check `admin.money` instead.
+
+**Questions for the owner:**
+- OK to apply `49_admin_staff` to production right after the merge, the same way as 48?
+- Should `ADMIN_IP_ALLOWLIST` be set in Vercel? It is off until set.
+
 ## 2026-12-05 Admin console backend, batch 1, `revamp/a-admin-console`
 
 Contract: [contracts/admin.md](../contracts/admin.md). Draft 1 was merged in #295; this PR brings it to Draft 2. The UI is B's (`admin-ui-b`), built against it.

@@ -54,7 +54,7 @@ export async function searchDiscountCodesFor(s: DiscountSearch, o: Opts = {}) {
 }
 
 export async function adminSearchDiscountCodes(input: DiscountSearch = {}) {
-  await requireAdmin("read");
+  await requireAdmin();
   return searchDiscountCodesFor(input);
 }
 
@@ -94,12 +94,12 @@ export async function listRedemptionsFor(s: RedemptionSearch, o: Opts = {}) {
 }
 
 export async function adminListRedemptions(input: RedemptionSearch = {}) {
-  await requireAdmin("read");
+  await requireAdmin();
   return listRedemptionsFor(input);
 }
 
 export async function adminGetDiscountCode(input: { id: string; cursor?: string; limit?: number }) {
-  await requireAdmin("read");
+  await requireAdmin();
   const c = await prisma.discountCode.findUnique({ where: { id: input.id } });
   if (!c) throw new AdminError("NOT_FOUND", "No such code");
   return { code: toDiscountRow(c), redemptions: await listRedemptionsFor({ discountCodeId: c.id, cursor: input.cursor, limit: input.limit }) };
@@ -154,7 +154,7 @@ export async function listPlatformInvoicesFor(s: PlatformInvoiceSearch, o: Opts 
 }
 
 export async function adminListPlatformInvoices(input: PlatformInvoiceSearch = {}) {
-  await requireAdmin("read");
+  await requireAdmin();
   return listPlatformInvoicesFor(input);
 }
 
@@ -177,7 +177,7 @@ export async function dunningQueueFor(s: { stage?: PlatformInvoiceSearch["dunnin
 }
 
 export async function adminDunningQueue(input: { stage?: PlatformInvoiceSearch["dunningStage"]; cursor?: string; limit?: number } = {}) {
-  await requireAdmin("read");
+  await requireAdmin();
   return dunningQueueFor(input);
 }
 
@@ -227,12 +227,12 @@ export async function listFeeInvoicesFor(s: FeeInvoiceSearch, o: Opts = {}, now:
 }
 
 export async function adminListFeeInvoices(input: FeeInvoiceSearch = {}) {
-  await requireAdmin("read");
+  await requireAdmin();
   return listFeeInvoicesFor(input);
 }
 
 export async function adminGetFeeInvoice(input: { id: string }) {
-  await requireAdmin("read");
+  await requireAdmin();
   const r = await prisma.invoice.findUnique({ where: { id: input.id }, select: FEE_SELECT });
   if (!r) throw new AdminError("NOT_FOUND", "No such invoice");
   const { toAuditRow } = await import("./account-queries");
@@ -305,7 +305,7 @@ export async function listPaymentsFor(s: PaymentSearch, o: Opts = {}) {
 }
 
 export async function adminListPayments(input: PaymentSearch = {}) {
-  await requireAdmin("read");
+  await requireAdmin();
   return listPaymentsFor(input);
 }
 
@@ -314,7 +314,7 @@ function toEventRow(e: { id: string; provider: string; type: string; reference: 
 }
 
 export async function adminGetPayment(input: { id: string }) {
-  await requireAdmin("read");
+  await requireAdmin();
   const p = await prisma.payment.findUnique({ where: { id: input.id }, select: PAY_SELECT });
   if (!p) throw new AdminError("NOT_FOUND", "No such payment");
   const [[row], allocations, refunds, events, deductions] = await Promise.all([
@@ -342,7 +342,7 @@ export async function failedPaymentsFor(s: { from?: string; to?: string; purpose
 }
 
 export async function adminFailedPayments(input: { from?: string; to?: string; purpose?: Purpose; cursor?: string; limit?: number } = {}) {
-  await requireAdmin("read");
+  await requireAdmin();
   return failedPaymentsFor(input);
 }
 
@@ -375,7 +375,7 @@ export async function listRefundsFor(s: RefundSearch, o: Opts = {}) {
 }
 
 export async function adminListRefunds(input: RefundSearch = {}) {
-  await requireAdmin("read");
+  await requireAdmin();
   return listRefundsFor(input);
 }
 
@@ -421,7 +421,7 @@ export async function payoutAccountsFor(s: PayoutSearch, max?: number, now: Date
 }
 
 export async function adminListPayoutAccounts(input: PayoutSearch = {}) {
-  await requireAdmin("read");
+  await requireAdmin();
   return payoutAccountsFor(input);
 }
 
@@ -430,7 +430,7 @@ export async function adminListPayoutAccounts(input: PayoutSearch = {}) {
 /* ------------------------------------------------------------------------- */
 
 export async function adminListTiers(now: Date = new Date()) {
-  await requireAdmin("read");
+  await requireAdmin();
   const rows = await prisma.tier.findMany({ orderBy: [{ rank: "asc" }, { activeFrom: "asc" }] });
   return rows.map((t) => ({
     id: t.id, key: t.key, rank: t.rank, name: t.name, priceCents: t.priceCents, aiMarksPerStudent: t.aiMarksPerStudent,
@@ -482,7 +482,7 @@ export async function reconcileFor(s: ReconcileSearch, o: Opts = {}, now: Date =
 }
 
 export async function adminReconcile(input: ReconcileSearch = {}) {
-  await requireAdmin("read");
+  await requireAdmin();
   return reconcileFor(input);
 }
 
@@ -495,7 +495,7 @@ export async function mrrFor(months = 12, now: Date = new Date()) {
 }
 
 export async function adminMrr(input: { months?: number } = {}) {
-  await requireAdmin("read");
+  await requireAdmin();
   return mrrFor(input.months ?? 12);
 }
 
@@ -525,7 +525,7 @@ export async function collectionsFor(s: { from?: string; to?: string; groupBy?: 
 }
 
 export async function adminCollections(input: { from?: string; to?: string; groupBy?: "day" | "month" } = {}) {
-  await requireAdmin("read");
+  await requireAdmin();
   return collectionsFor(input);
 }
 
@@ -545,6 +545,6 @@ export async function listProviderEventsFor(s: EventSearch, o: Opts = {}) {
 }
 
 export async function adminListProviderEvents(input: EventSearch = {}) {
-  await requireAdmin("read");
+  await requireAdmin();
   return listProviderEventsFor(input);
 }

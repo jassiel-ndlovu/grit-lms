@@ -15,6 +15,7 @@ import { effectiveRole, ROLE_PRESETS, type RoleScope } from "./roles";
 export type { RoleScope } from "./roles";
 
 export type PlatformRole = "USER" | "NEXA_ADMIN";
+export type NexaStaffRole = "SUPPORT" | "FINANCE" | "ENGINEERING" | "SUPER_ADMIN";
 export type WorkspaceKind = "ORGANISATION" | "SOLO";
 export type MembershipRole = "OWNER" | "ADMIN" | "TUTOR";
 export type Persona = "staff" | "learner" | "guardian" | "admin" | "none";
@@ -52,6 +53,17 @@ export const PERMISSIONS = [
   "admin.console",
   "admin.impersonate",
   "admin.override",
+  // Nexa staff roles (contracts/admin.md 8.1): what each kind of Nexa admin may change.
+  "admin.accounts",
+  "admin.security",
+  "admin.money",
+  "admin.refund",
+  "admin.pricing",
+  "admin.ops",
+  "admin.delete",
+  "admin.merge",
+  "admin.staff",
+  "admin.approve",
   // Organisation roles (#216): gate the dashboards and tools that come next.
   "reports.view",
   "timesheets.manage",
@@ -117,6 +129,8 @@ export type Viewer = {
     email: string;
     imageUrl: string | null;
     platformRole: PlatformRole;
+    /** Null unless platformRole is NEXA_ADMIN; there, null is treated as SUPER_ADMIN. */
+    nexaStaffRole: NexaStaffRole | null;
     emailVerified: boolean;
     twoFactorEnabled: boolean;
     /** False for a self sign-up that hasn't chosen tutor, student or parent yet: send them to /dashboard/welcome. */
@@ -189,8 +203,22 @@ const NEXA_ADMIN: readonly Permission[] = [
   "members.invite", "members.role", "teams.manage", "courses.services",
   "guardians.link", "content.view", "grades.view",
   "billing.view", "billing.manage", "fees.manage", "fees.markOffsite",
-  "admin.console", "admin.impersonate", "admin.override",
 ];
+
+/**
+ * The admin permissions of each Nexa staff role (contracts/admin.md 8.1).
+ * A Nexa admin with no staff role is a SUPER_ADMIN, so the admins from
+ * before the roles keep everything.
+ */
+export const NEXA_STAFF_PERMISSIONS: Record<NexaStaffRole, readonly Permission[]> = {
+  SUPPORT: ["admin.console", "admin.accounts", "admin.security", "admin.impersonate", "admin.approve"],
+  FINANCE: ["admin.console", "admin.money", "admin.refund", "admin.pricing", "admin.approve"],
+  ENGINEERING: ["admin.console", "admin.impersonate", "admin.ops", "admin.approve"],
+  SUPER_ADMIN: [
+    "admin.console", "admin.impersonate", "admin.override", "admin.accounts", "admin.security", "admin.money", "admin.refund",
+    "admin.pricing", "admin.ops", "admin.delete", "admin.merge", "admin.staff", "admin.approve",
+  ],
+};
 
 /** What staff keep in a read-only workspace: viewing, paying Nexa, collecting fees, and closing or exporting. */
 /** What staff can still change in a read-only workspace: billing, fees, payouts and workspace settings. Everything else is refused on the server (#189, #223). */
@@ -214,6 +242,8 @@ export function permissionsFor(input: {
   workspaceKind: WorkspaceKind | null;
   learnerPaymentVisible: boolean;
   hasActiveGuardian: boolean;
+  /** For the admin persona: the Nexa staff role (null: SUPER_ADMIN). */
+  nexaStaffRole?: NexaStaffRole | null;
 }): Permission[] {
   const out = new Set<Permission>();
   switch (input.persona) {
@@ -234,6 +264,7 @@ export function permissionsFor(input: {
       break;
     case "admin":
       NEXA_ADMIN.forEach((p) => out.add(p));
+      NEXA_STAFF_PERMISSIONS[input.nexaStaffRole ?? "SUPER_ADMIN"].forEach((p) => out.add(p));
       break;
     case "none":
       break;
@@ -381,6 +412,7 @@ export function buildLegacyViewer(input: {
       email: user.email,
       imageUrl: user.imageUrl,
       platformRole: user.role === "ADMIN" ? "NEXA_ADMIN" : "USER",
+      nexaStaffRole: null,
       emailVerified: user.emailVerified,
       twoFactorEnabled: false,
       roleConfirmed: true,
@@ -435,6 +467,7 @@ export type TenancyInput = {
     email: string;
     emailVerified: boolean;
     platformRole: PlatformRole;
+    nexaStaffRole?: NexaStaffRole | null;
     imageUrl: string | null;
     /** False until a self sign-up chooses a role. Defaults to true. */
     roleConfirmed?: boolean;
@@ -549,6 +582,7 @@ export function buildTenancyViewer(input: TenancyInput): Viewer {
       workspaceKind: workspace?.kind ?? null,
       learnerPaymentVisible: l ? l.paymentVisible && !l.isMinor : false,
       hasActiveGuardian: input.hasActiveGuardian,
+      nexaStaffRole: user.nexaStaffRole ?? null,
     }),
   );
   // A read-only workspace (trial ended unpaid, renewal unpaid 14 days, or
@@ -559,7 +593,7 @@ export function buildTenancyViewer(input: TenancyInput): Viewer {
   // are never blocked.
   // A Nexa admin who also teaches keeps the console in every context.
   if (user.platformRole === "NEXA_ADMIN" && persona !== "admin") {
-    permissionsFor({ persona: "admin", membershipRole: null, workspaceKind: null, learnerPaymentVisible: false, hasActiveGuardian: false })
+    permissionsFor({ persona: "admin", membershipRole: null, workspaceKind: null, learnerPaymentVisible: false, hasActiveGuardian: false, nexaStaffRole: user.nexaStaffRole ?? null })
       .forEach((p) => perms.add(p));
   }
 
@@ -570,6 +604,7 @@ export function buildTenancyViewer(input: TenancyInput): Viewer {
       email: user.email,
       imageUrl: user.imageUrl,
       platformRole: user.platformRole,
+      nexaStaffRole: user.platformRole === "NEXA_ADMIN" ? (user.nexaStaffRole ?? null) : null,
       emailVerified: user.emailVerified,
       twoFactorEnabled: user.twoFactorEnabled ?? false,
       roleConfirmed: user.roleConfirmed ?? true,
