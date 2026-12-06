@@ -19,10 +19,11 @@ import { Label } from "@/components/ui/label";
 import { upsertFeeSchedule } from "@/features/payments/fee-actions";
 
 import { parseRandToCents } from "../lib/admin-billing-ui";
+import { SCHEDULE_KIND, type ScheduleKind } from "../lib/fee-schedule-ui";
 import { payoutErrorMessage } from "../lib/payouts-ui";
 
-export type ScheduleKind = "MONTHLY" | "LESSON_PACK" | "ONCE_OFF";
-export const SCHEDULE_KIND: Record<ScheduleKind, string> = { MONTHLY: "Monthly", LESSON_PACK: "Lesson pack", ONCE_OFF: "Once-off" };
+export type { ScheduleKind };
+
 
 export type ScheduleRow = {
   id: string;
