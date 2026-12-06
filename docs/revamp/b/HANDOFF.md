@@ -25,12 +25,23 @@ Done:
   `marking-flow.ts`); search finds every course the user may open
   (`manageableBy(getCourseScope(userId, "content.view"))`).
 
+- **On A's #305** (`revamp/a-fees-setup-server`, merged into this branch,
+  so this PR merges after it; billing.md Draft 1.19, viewer.md Draft 1.31):
+  - Fees: course and student on the list; a fee's page `/dashboard/fees/[id]`
+    (`getFeeInvoice`; undo a cash payment, `ApplyCodeButton` for owners and
+    admins); Fee settings `/dashboard/fees/settings` (`listFeeSchedules`,
+    `upsertFeeSchedule`); discount codes limited to some courses.
+  - Payouts: the tutor's name (`holderName`), Recent payouts
+    (`listRecentPayouts`), and the password to change a connected account.
+  - Setup: the web address on the business step (`checkSlug` as typed), a
+    new optional subjects step, and `setupChecklistFor` reads
+    `getOnboarding`; hiding it calls `dismissOnboarding`.
+
 Not done:
 - Showing the tutor a student's runner flags needs a new column on
   TestSubmission. The change was held for the owner's OK.
-
-Blocked on the other agent (asked 2026-12-06): see BACKLOG.md, "Waiting
-on A", under Fees and payouts, Workspace setup and Learning pages.
+- Retiring `/api/events`, tutor-to-parent messages and a test lockdown
+  flag wait on the owner (A asked).
 
 ## 2026-12-05 Nexa admin console, batches 1 to 6 and money actions, `revamp/b-admin-console`
 

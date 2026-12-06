@@ -43,36 +43,32 @@ context.
 - Parents and the class page: the class page is the tutor's live class
   tool, so there's nothing obvious to show a parent. Ask the owner what
   they meant. [2026-11-24 Nexus UI]
-- Waiting on A (asked 2026-12-06): retiring `/api/events`, tutor-to-parent
-  messages, and a lockdown flag on tests.
+- The owner's call (A asked on 2026-12-06): retiring `/api/events`,
+  tutor-to-parent messages, and a lockdown flag on tests. Until they say,
+  messages and lockdown are not in the demo.
 
 ## Fees and payouts
 
-Done on 2026-12-06: adult students who see their own fees get the Fees
-link; admins refund a fee invoice from its console page (Recoveries links
-there); billing copy no longer names the payment provider. Found already
-done: owner screens for fee discount codes (`/dashboard/fees/discounts`).
-
-Waiting on A (asked 2026-12-06), then B adds the UI:
-- `listFeeInvoices` items with `learnerId` and `courseNames` (the Fees
-  table's course column and student link).
-- The tutor's name on `getPayoutSettings` accounts (the tutors table).
-- `getFeeInvoice`, for the one-fee panel with void of an off-site payment.
-- `listFeeSchedules`, for course fee settings.
-- A recent payouts read, for the Payouts page.
-- `courseIds` on fee discount codes, and `applyFeeDiscount` from a
-  student's Fees tab.
-- Whether changing the payout account asks for the password again.
+Done on 2026-12-06, the last part on A's #305 (`revamp/a-fees-setup-server`):
+- adult students who see their own fees get the Fees link;
+- admins refund a fee invoice from its console page;
+- the fees list shows each fee's course, and links to the student and to
+  the fee's own page (`/dashboard/fees/[id]`: lines, card and cash
+  payments with undo, refunds, Apply a discount code);
+- Fee settings (`/dashboard/fees/settings`) lists and edits each course's
+  price;
+- discount codes can be limited to some courses;
+- Payouts names each tutor's account, lists recent payouts, and asks for
+  the password to change an account.
 
 Still to do on the Preview: pay a fee end to end (a guardian test account
 and the payment provider's test mode).
 
 ## Workspace setup
 
-The students step is already built. Waiting on A (asked 2026-12-06): the
-web address (`slug` on `updateWorkspaceProfile`), `Workspace.subjects` for
-the subjects step, and `getOnboarding` / `dismissOnboarding` so hiding the
-setup list is saved per workspace.
+Done on 2026-12-06 on A's #305: the web address on the business step, an
+optional subjects step, and the home page's setup list saved as hidden for
+the workspace.
 
 ## Look and finish
 
