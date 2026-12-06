@@ -82,6 +82,10 @@ check(
 const feesTutor = { persona: "staff" as const, permissions: ["fees.manage" as const] };
 check("fees: billing off hides Fees", hrefsOf(navSectionsFor(feesTutor)).includes("/dashboard/fees"), false);
 check("fees: billing on, fees.manage shows Fees", hrefsOf(navSectionsFor(feesTutor, { billing: true })).includes("/dashboard/fees"), true);
+const adultStudent = { persona: "learner" as const, permissions: [], learner: { id: "l1", isMinor: false, paymentVisible: true } };
+check("fees: an adult student who sees their fees gets the Fees link", hrefsOf(navSectionsFor(adultStudent, { billing: true })).includes("/dashboard/fees"), true);
+check("fees: a minor whose fees a parent pays doesn't", hrefsOf(navSectionsFor({ ...adultStudent, learner: { id: "l1", isMinor: true, paymentVisible: false } }, { billing: true })).includes("/dashboard/fees"), false);
+check("fees: a guardian with fees.pay gets the Fees link", hrefsOf(navSectionsFor({ persona: "guardian", permissions: ["fees.pay"] }, { billing: true })).includes("/dashboard/fees"), true);
 check("business: needs reports.view", [["reports.view" as const], ["grades.view" as const]].map((permissions) => hrefsOf(navSectionsFor({ persona: "staff", permissions })).includes("/dashboard/business")), [true, false]);
 const staffIn = (kind: "SOLO" | "ORGANISATION" | null, persona: "staff" | "learner" = "staff") =>
   hrefsOf(navSectionsFor({ persona, permissions: [], workspace: kind ? { kind } : null })).filter((h) => h === "/dashboard/cover" || h === "/dashboard/timesheets");

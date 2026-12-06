@@ -50,6 +50,8 @@ export interface NavLink {
   organisation?: boolean;
   /** Shown only with billing on (BILLING=1). */
   billing?: boolean;
+  /** Shown to whoever pays fees: fees.pay, or a learner whose own fees are visible to them (the Fees page's isPayer). */
+  payer?: boolean;
 }
 
 export interface NavSection {
@@ -62,8 +64,8 @@ const HOME: NavLink = { label: "Home", href: "/dashboard", icon: "home", keyword
 const CALENDAR: NavLink = { label: "Calendar", href: "/dashboard/calendar", icon: "calendar", keywords: ["schedule", "events", "timetable"] };
 /** Extra lessons with a tutor (viewer.md Draft 1.21). */
 const BOOKINGS: NavLink = { label: "Bookings", href: "/dashboard/bookings", icon: "calendar", keywords: ["book", "lesson", "session", "one-to-one", "availability", "hours"] };
-/** Paying fees: guardians, and adult students who see their own (fees.pay). */
-const PAY_FEES: NavLink = { label: "Fees", href: "/dashboard/fees", icon: "fees", keywords: ["pay", "invoices", "card"], requires: "fees.pay", billing: true };
+/** Paying fees: guardians (fees.pay), and adult students allowed to see their own fees (learner.paymentVisible). */
+const PAY_FEES: NavLink = { label: "Fees", href: "/dashboard/fees", icon: "fees", keywords: ["pay", "invoices", "card"], payer: true, billing: true };
 /** Listed courses a student (or a parent, for a child) asks to join (#206). */
 const FIND_COURSES: NavLink = { label: "Find courses", href: "/dashboard/courses/browse", icon: "book", keywords: ["browse", "join", "enrol", "catalogue"] };
 /** A student's or parent's referral link (viewer.md Draft 1.16). */
@@ -210,7 +212,7 @@ export const FOOTER_LINKS: NavLink[] = [
 ];
 
 /** The parts of the viewer the nav reads; the whole Viewer also fits. */
-export type NavViewer = Pick<Viewer, "persona" | "permissions"> & Partial<Pick<Viewer, "membership" | "mode">> & { workspace?: Pick<ViewerWorkspace, "kind"> | null };
+export type NavViewer = Pick<Viewer, "persona" | "permissions"> & Partial<Pick<Viewer, "membership" | "mode" | "learner">> & { workspace?: Pick<ViewerWorkspace, "kind"> | null };
 
 /**
  * The viewer's sections, with links they lack the permission for removed.
@@ -222,10 +224,11 @@ export function navSectionsFor(viewer: NavViewer | null, opts: { billing?: boole
   const held = new Set(viewer?.permissions ?? []);
   const organisation = viewer?.workspace?.kind === "ORGANISATION";
   const whole = viewer !== null && staffScope(viewer as Viewer) === "WORKSPACE";
+  const payer = held.has("fees.pay") || viewer?.learner?.paymentVisible === true;
   return (BY_PERSONA[persona] ?? BY_PERSONA.none)
     .map((s) => ({
       ...s,
-      items: s.items.filter((l) => (!l.requires || held.has(l.requires)) && (!l.wholeWorkspace || whole) && (!l.organisation || organisation) && (!l.billing || opts.billing === true)),
+      items: s.items.filter((l) => (!l.requires || held.has(l.requires)) && (!l.wholeWorkspace || whole) && (!l.organisation || organisation) && (!l.billing || opts.billing === true) && (!l.payer || payer)),
     }))
     .filter((s) => s.items.length > 0);
 }

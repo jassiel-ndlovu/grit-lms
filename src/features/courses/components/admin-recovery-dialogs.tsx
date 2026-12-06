@@ -2,8 +2,8 @@
 
 /**
  * Nexa admin refund recovery (contracts/billing.md section 4, Draft 1.12):
- * refund a fee invoice after an investigation, and hold, settle or waive
- * what a payee still owes. Same dialog shell as admin-billing-dialogs.
+ * hold, settle or waive what a payee still owes. Refunding a fee invoice is
+ * on its console page (`RefundFee`). Same dialog shell as admin-billing-dialogs.
  */
 
 import * as React from "react";
@@ -16,58 +16,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   adminHoldRecovery,
-  adminRefundFeeInvoice,
   adminSettleRecoveryOffsite,
   adminWaiveRecovery,
 } from "@/features/admin/billing-actions";
 
-import { parseRandToCents } from "../lib/admin-billing-ui";
 import { formatRand } from "../lib/billing-ui";
 import { recoveryActions, type RecoveryStatus } from "../lib/recovery-ui";
-import { DialogButton, NoteForm, outcome } from "./admin-billing-dialogs";
-
-/* ───── Refund a fee invoice ───── */
-
-export function FeeRefundButton() {
-  return (
-    <DialogButton label="Refund a fee invoice">{(close) => <FeeRefundForm onDone={close} />}</DialogButton>
-  );
-}
-
-function FeeRefundForm({ onDone }: { onDone: () => void }) {
-  const [invoiceId, setInvoiceId] = React.useState("");
-  const [amount, setAmount] = React.useState("");
-  const id = React.useId();
-  return (
-    <NoteForm
-      title="Refund a fee invoice"
-      body="Only after an investigation. Paystack returns the money to the parent's card, and the tutor's share is taken from their later payouts after a notice of deduction. Refunds can't be undone."
-      button="Refund"
-      noteLabel="Reason"
-      notePlaceholder="Quoted to the tutor in their notice. Say what the investigation found."
-      destructive
-      onDone={onDone}
-      run={async (reason) => {
-        const invoice = invoiceId.trim();
-        if (!invoice) return { error: "Paste the fee invoice's id." };
-        const cents = amount.trim() === "" ? null : parseRandToCents(amount);
-        if (amount.trim() !== "" && cents == null) return { error: "Enter an amount in rand, for example 250 or 99,50." };
-        const res = await adminRefundFeeInvoice({ invoiceId: invoice, ...(cents != null ? { amountCents: cents } : {}), reason });
-        return outcome(res, cents != null ? `Refund of ${formatRand(cents)} sent to Paystack.` : "Refund sent to Paystack.");
-      }}
-    >
-      <div className="space-y-1.5">
-        <Label htmlFor={`${id}-invoice`}>Fee invoice id</Label>
-        <Input id={`${id}-invoice`} value={invoiceId} maxLength={64} onChange={(e) => setInvoiceId(e.target.value)} className="font-mono" />
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor={`${id}-amount`}>Amount (R, optional)</Label>
-        <Input id={`${id}-amount`} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} className="w-36" />
-        <p className="text-muted-foreground text-xs">Leave empty to refund everything not yet refunded.</p>
-      </div>
-    </NoteForm>
-  );
-}
+import { NoteForm, outcome } from "./admin-billing-dialogs";
 
 /* ───── One recovery ───── */
 
