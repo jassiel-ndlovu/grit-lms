@@ -3,6 +3,27 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
+## 2026-12-06 Fees, payouts and setup for B, `revamp/a-fees-setup-server`
+
+B (admin console UI session) asked for the server side of its fees, payouts and setup pages for the owner demo.
+
+**Done (billing.md Draft 1.19, viewer.md Draft 1.31):**
+- `listFeeInvoices` items gain `learnerId` and `courseNames`; `getPayoutSettings` accounts gain `holderName` (PER_TUTOR).
+- New queries `getFeeInvoice({ id })`, `listFeeSchedules({ courseId? })`, `listRecentPayouts()` (T+2 working days, pure rule in `payout-rules.ts`).
+- Discount codes: `courseIds` on `createFeeDiscountCode` (checkout honours it), and `applyFeeDiscount({ learnerId, code, invoiceIds? })` for staff.
+- `connectPayoutAccount` asks for the password again when an account already exists (same check as changing an email; code `REAUTH_REQUIRED`).
+- `updateWorkspaceProfile` takes `slug` (format, reserved words, unique) and `subjects`; new `getOnboarding()` and `dismissOnboarding()`.
+- **Migration** `54_fees_setup`, additive: `DiscountCode.courseIds`, `Workspace.subjects`, `Workspace.onboardingDismissedAt`.
+- Checks: `check-payments` (course-limited discount shares, payout dates and status) and `check-whitelabel` (slug and subjects).
+
+**Next:** production `migrate deploy` of 54 after the owner's OK, with a Neon backup branch (check for a free slot first).
+
+**Not done, the owner's call:** retiring `/api/events`, tutor-to-parent messaging, a test lockdown flag (B's items 11 to 13). Not built either: the owner email when payout details change (a/ux/04 proposed it with the re-auth).
+
+**Blocked on the other agent:** nothing. B wires the new calls in.
+
+**Questions for the owner:** OK to apply `54_fees_setup` to production after merge?
+
 ## 2026-12-05 Admin console batch 6, privacy and support, `revamp/a-admin-privacy`
 
 **Production:** #301 merged and deployed at 19:18 UTC. The backup before 52 failed: Neon allows 10 branches and all were taken. With the owner's OK, the four 2026-11-24 backups were deleted. Then:

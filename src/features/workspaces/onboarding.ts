@@ -20,7 +20,10 @@ import { randomBytes } from "node:crypto";
 import { getBillingConfig } from "@/features/billing/data";
 import { addCalendarMonths } from "@/features/payments/settlement-rules";
 import { BillingError } from "@/features/billing/errors";
+import { Prisma } from "@/generated/prisma";
 import { prisma } from "@/lib/db";
+
+import { checkSlug, MAX_SUBJECT_LENGTH, MAX_SUBJECTS, normalizeSubjects } from "./onboarding-rules";
 
 /** Trial caps (design 03, section 6). */
 export const TRIAL_CAPS = [
@@ -90,9 +93,12 @@ export async function createWorkspaceFor(
   }, { timeout: 30_000 });
 }
 
-/** Onboarding step 1 and workspace settings: the name and time zone. */
-export async function updateWorkspaceProfileFor(actorUserId: string, workspaceId: string, input: { name?: string; timezone?: string }) {
-  const data: { name?: string; timezone?: string } = {};
+/**
+ * Onboarding steps 1 and 2 and workspace settings: the name, time zone,
+ * web address (slug: checkSlug, unique) and subjects (normalizeSubjects).
+ */
+export async function updateWorkspaceProfileFor(actorUserId: string, workspaceId: string, input: { name?: string; timezone?: string; slug?: string; subjects?: string[] }) {
+  const data: { name?: string; timezone?: string; slug?: string; subjects?: string[] } = {};
   if (input.name !== undefined) {
     const name = input.name.trim();
     if (name.length < 2 || name.length > 80) throw new BillingError("FORBIDDEN", "Names are 2 to 80 characters");
@@ -102,9 +108,61 @@ export async function updateWorkspaceProfileFor(actorUserId: string, workspaceId
     if (!isTimeZone(input.timezone)) throw new BillingError("FORBIDDEN", "Unknown time zone");
     data.timezone = input.timezone;
   }
-  return prisma.$transaction(async (tx) => {
-    const ws = await tx.workspace.update({ where: { id: workspaceId }, data, select: { id: true, name: true, timezone: true } });
-    await tx.auditLog.create({ data: { workspaceId, actorUserId, action: "workspace.profile", targetType: "Workspace", targetId: workspaceId, data } });
-    return ws;
-  }, { timeout: 30_000 });
+  if (input.slug !== undefined) {
+    const r = checkSlug(input.slug);
+    if (!r.ok) throw new BillingError("FORBIDDEN", r.message);
+    data.slug = r.slug;
+  }
+  if (input.subjects !== undefined) {
+    const subjects = normalizeSubjects(input.subjects);
+    if (!subjects) throw new BillingError("FORBIDDEN", `Up to ${MAX_SUBJECTS} subjects, each up to ${MAX_SUBJECT_LENGTH} characters`);
+    data.subjects = subjects;
+  }
+  try {
+    return await prisma.$transaction(async (tx) => {
+      if (data.slug) {
+        const taken = await tx.workspace.findFirst({ where: { slug: { equals: data.slug, mode: "insensitive" }, id: { not: workspaceId } }, select: { id: true } });
+        if (taken) throw new BillingError("CODE_USED", "That web address is taken. Choose another.");
+      }
+      const ws = await tx.workspace.update({ where: { id: workspaceId }, data, select: { id: true, name: true, timezone: true, slug: true, subjects: true } });
+      await tx.auditLog.create({ data: { workspaceId, actorUserId, action: "workspace.profile", targetType: "Workspace", targetId: workspaceId, data } });
+      return ws;
+    }, { timeout: 30_000 });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") throw new BillingError("CODE_USED", "That web address is taken. Choose another.");
+    throw e;
+  }
+}
+
+/**
+ * The home page's "Finish setting up" list (a/ux/01, section 4): which
+ * steps are done, and whether someone hid it. `payouts` is "not-mine" for
+ * someone who can't connect payouts.
+ */
+export async function onboardingFor(workspaceId: string, viewer: { userName: string; canConnectPayouts: boolean }) {
+  const ws = await prisma.workspace.findUniqueOrThrow({ where: { id: workspaceId }, select: { name: true, kind: true, subjects: true, onboardingDismissedAt: true, billingState: true } });
+  const [courses, students, payout] = await Promise.all([
+    prisma.course.count({ where: { workspaceId } }),
+    prisma.learner.count({ where: { workspaceId, status: "ACTIVE" } }),
+    viewer.canConnectPayouts ? prisma.payoutAccount.findFirst({ where: { workspaceId, status: { not: "DISABLED" } }, select: { id: true } }) : Promise.resolve(null),
+  ]);
+  const steps = {
+    business: ws.name !== placeholderName(viewer.userName, ws.kind),
+    subjects: ws.subjects.length > 0,
+    course: courses > 0,
+    students: students > 0,
+    payouts: !viewer.canConnectPayouts ? ("not-mine" as const) : payout ? ("done" as const) : ("todo" as const),
+  };
+  const allDone = steps.business && steps.subjects && steps.course && steps.students && steps.payouts !== "todo";
+  return { workspaceId, billingState: ws.billingState, dismissedAt: ws.onboardingDismissedAt?.toISOString() ?? null, steps, allDone };
+}
+
+/** Hides (or shows again) the setup list for everyone in the workspace. */
+export async function dismissOnboardingFor(actorUserId: string, workspaceId: string, dismissed: boolean, now: Date = new Date()) {
+  const at = dismissed ? now : null;
+  await prisma.$transaction([
+    prisma.workspace.update({ where: { id: workspaceId }, data: { onboardingDismissedAt: at } }),
+    prisma.auditLog.create({ data: { workspaceId, actorUserId, action: dismissed ? "workspace.onboarding.dismiss" : "workspace.onboarding.show", targetType: "Workspace", targetId: workspaceId, data: {} } }),
+  ]);
+  return { dismissedAt: at?.toISOString() ?? null };
 }

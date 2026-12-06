@@ -17,7 +17,9 @@ export type BillingErrorCode =
   | "BILLING_DISABLED"
   | "NOT_FOUND"
   /** First payment with no enrolled learners: nothing to charge yet. */
-  | "NOTHING_TO_BILL";
+  | "NOTHING_TO_BILL"
+  /** Changing a payout account: the password is missing or wrong (contract section 3). */
+  | "REAUTH_REQUIRED";
 
 export class BillingError extends Error {
   constructor(public readonly code: BillingErrorCode, message?: string) {
