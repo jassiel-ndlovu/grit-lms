@@ -199,15 +199,20 @@ function TrueFalse({ value, onChange, disabled }: QuestionRendererProps) {
 /* ─── SHORT_ANSWER ────────────────────────────────────────────────────── */
 
 function ShortAnswer({ value, onChange, disabled }: QuestionRendererProps) {
+  const text = typeof value === "string" ? value : "";
+  const ref = React.useRef<HTMLInputElement>(null);
   return (
-    <Input
-      type="text"
-      aria-label="Your answer"
-      value={typeof value === "string" ? value : ""}
-      onChange={(e) => onChange(e.target.value)}
-      disabled={disabled}
-      placeholder="Your answer..."
-    />
+    <WithMaths text={text} onChange={onChange} disabled={disabled} fieldRef={ref}>
+      <Input
+        ref={ref}
+        type="text"
+        aria-label="Your answer"
+        value={text}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled}
+        placeholder="Your answer..."
+      />
+    </WithMaths>
   );
 }
 
@@ -270,22 +275,51 @@ function LongText({ question, value, onChange, disabled }: QuestionRendererProps
   );
 }
 
-/**
- * An essay box with "Insert maths" (B design 01, phase 1): the maths field
- * from the lesson editor, inserted at the cursor as `$…$`. When the answer
- * holds maths, a preview shows it typeset, as the tutor will see it.
- */
+/** An essay box with "Insert maths" (B design 01, phase 1). */
 function EssayInput({ value, onChange, disabled }: Pick<QuestionRendererProps, "question" | "value" | "onChange" | "disabled">) {
   const text = typeof value === "string" ? value : "";
   const ref = React.useRef<HTMLTextAreaElement>(null);
+  return (
+    <WithMaths text={text} onChange={onChange} disabled={disabled} fieldRef={ref}>
+      <Textarea
+        ref={ref}
+        rows={8}
+        value={text}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled}
+        placeholder="Write your answer..."
+      />
+    </WithMaths>
+  );
+}
+
+/**
+ * "Insert maths" under a typed answer (essays and short answers): the
+ * maths field from the lesson editor, inserted at the cursor as `$…$`.
+ * When the answer holds maths, a preview shows it typeset, as the tutor
+ * will see it. Short answers are still compared exactly with the key.
+ */
+function WithMaths({
+  text,
+  onChange,
+  disabled,
+  fieldRef,
+  children,
+}: {
+  text: string;
+  onChange: (next: unknown) => void;
+  disabled?: boolean;
+  fieldRef: React.RefObject<HTMLInputElement | HTMLTextAreaElement | null>;
+  children: React.ReactNode;
+}) {
   const caret = React.useRef<{ start: number; end: number } | null>(null);
   const [open, setOpen] = React.useState(false);
   const [tex, setTex] = React.useState("");
   const showPreview = React.useMemo(() => hasAnswerMaths(text), [text]);
 
   function openMaths() {
-    const el = ref.current;
-    caret.current = el ? { start: el.selectionStart, end: el.selectionEnd } : null;
+    const el = fieldRef.current;
+    caret.current = el ? { start: el.selectionStart ?? text.length, end: el.selectionEnd ?? text.length } : null;
     setTex("");
     setOpen(true);
   }
@@ -304,21 +338,14 @@ function EssayInput({ value, onChange, disabled }: Pick<QuestionRendererProps, "
     // After the maths field has gone (MathLive finishes its own Enter
     // handling first), put the cursor back just after the formula.
     window.setTimeout(() => {
-      ref.current?.focus();
-      ref.current?.setSelectionRange(pos, pos);
+      fieldRef.current?.focus();
+      fieldRef.current?.setSelectionRange(pos, pos);
     }, 120);
   }
 
   return (
     <div className="space-y-2">
-      <Textarea
-        ref={ref}
-        rows={8}
-        value={text}
-        onChange={(e) => onChange(e.target.value)}
-        disabled={disabled}
-        placeholder="Write your answer..."
-      />
+      {children}
       {!disabled ? (
         open ? (
           <div className="border-border space-y-2 rounded-md border p-3">

@@ -605,6 +605,13 @@ function TypeSpecificFields({
             onChange={(e) => patch("answer", e.target.value)}
             placeholder={question.type === "NUMERIC" ? "42" : "Expected answer"}
           />
+          {question.type === "SHORT_ANSWER" && (
+            <p className="text-muted-foreground text-xs">
+              Nexa marks an answer right only if it matches this exactly. Students
+              can insert maths, so check answers with maths yourself: the same
+              value written another way is marked wrong.
+            </p>
+          )}
           {question.type === "NUMERIC" && (
             <p className="text-muted-foreground text-xs">
               Students may answer with a decimal comma or a fraction. To allow

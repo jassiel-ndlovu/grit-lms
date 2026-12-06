@@ -19,14 +19,16 @@ Done:
   payment provider.
 - **Learning:** a parent's read-only topic map per course
   (`/dashboard/children/[userId]/topics/[courseId]`, linked from each course
-  on the child page); in the test runner, moves made during a save count
+  on the child page); short answers get "Insert maths" like essays
+  (`WithMaths` in `question-renderer.tsx`), still compared exactly, with a
+  note for the tutor under the key; in the test runner, moves made during a save count
   from the last one asked for; assignment marking has Save and next,
   Ctrl+Enter and "Marked n of m" (the test marking helpers in
   `marking-flow.ts`); search finds every course the user may open
   (`manageableBy(getCourseScope(userId, "content.view"))`).
 
-- **On A's #305** (`revamp/a-fees-setup-server`, merged into this branch,
-  so this PR merges after it; billing.md Draft 1.19, viewer.md Draft 1.31):
+- **On A's #305** (`revamp/a-fees-setup-server`, merged into this branch
+  and into main; billing.md Draft 1.19, viewer.md Draft 1.31):
   - Fees: course and student on the list; a fee's page `/dashboard/fees/[id]`
     (`getFeeInvoice`; undo a cash payment, `ApplyCodeButton` for owners and
     admins); Fee settings `/dashboard/fees/settings` (`listFeeSchedules`,
@@ -37,11 +39,18 @@ Done:
     new optional subjects step, and `setupChecklistFor` reads
     `getOnboarding`; hiding it calls `dismissOnboarding`.
 
-Not done:
-- Showing the tutor a student's runner flags needs a new column on
-  TestSubmission. The change was held for the owner's OK.
-- Retiring `/api/events`, tutor-to-parent messages and a test lockdown
-  flag wait on the owner (A asked).
+Owner's decisions (2026-12-06): runner flags stay the student's (no
+column); the old routes are retired; tutor-to-parent messages are on hold;
+test lockdown comes later; comparing maths answers by value comes later;
+the parents' class page item is dropped.
+
+Checked on the Preview: the fees, payouts, setup, marking and search
+pages as the Brightside owner, and the topic map as a parent. Nothing was
+saved.
+
+Not done: the runner keys and short answer maths on the Preview (starting
+a test saves an attempt), the setup list on a trial workspace, and paying
+a fee end to end.
 
 ## 2026-12-05 Nexa admin console, batches 1 to 6 and money actions, `revamp/b-admin-console`
 

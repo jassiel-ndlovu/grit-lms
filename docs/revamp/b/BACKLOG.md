@@ -34,18 +34,18 @@ context.
 - Search still chooses what to search by the old account role (student,
   tutor, admin); staff without the tutor role get no results. [2026-11-21
   owner course access]
-- Maths in students' short answers. Needs the owner's decision on how a
-  maths answer is stored and compared. [2026-11-20 maths input]
-- Show the tutor which questions a student flagged in the runner. Needs a
-  `flaggedQuestionIds` column on TestSubmission (B's schema, an additive
-  migration); the change was held for the owner's OK. [2026-11-20 test
-  runner]
-- Parents and the class page: the class page is the tutor's live class
-  tool, so there's nothing obvious to show a parent. Ask the owner what
-  they meant. [2026-11-24 Nexus UI]
-- The owner's call (A asked on 2026-12-06): retiring `/api/events`,
-  tutor-to-parent messages, and a lockdown flag on tests. Until they say,
-  messages and lockdown are not in the demo.
+
+Owner's decisions, 2026-12-06:
+- Maths in short answers: done. Students get "Insert maths" (as in
+  essays), the answer is still compared exactly with the key, and the key
+  field tells the tutor to check answers with maths themselves. Comparing
+  maths by value comes later.
+- Parents and the class page: dropped; parents have the topic map.
+- Showing the tutor which questions a student flagged: not wanted for now.
+  Flags are for the student. No `flaggedQuestionIds` column.
+- `/api/events` and the other old routes are retired.
+- Tutor-to-parent messages: on hold.
+- Test lockdown: later; Nexa can't fully support it yet.
 
 ## Fees and payouts
 
