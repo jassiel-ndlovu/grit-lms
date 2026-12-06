@@ -52,8 +52,8 @@ const RUNNERS: Record<string, Runner> = {
     deleteBatch: (c) => byIds(() => prisma.jobRun.findMany({ where: { startedAt: { lt: c } }, select: { id: true }, take: BATCH }), (ids) => prisma.jobRun.deleteMany({ where: { id: { in: ids } } })),
   },
   webhook_deliveries: {
-    count: (c, h) => prisma.webhookDelivery.count({ where: wsWhere({ createdAt: { lt: c } }, h) }),
-    deleteBatch: (c, h) => byIds(() => prisma.webhookDelivery.findMany({ where: wsWhere({ createdAt: { lt: c } }, h), select: { id: true }, take: BATCH }), (ids) => prisma.webhookDelivery.deleteMany({ where: { id: { in: ids } } })),
+    count: (c, h) => prisma.webhookDelivery.count({ where: deliveryWhere(c, h) }),
+    deleteBatch: (c, h) => byIds(() => prisma.webhookDelivery.findMany({ where: deliveryWhere(c, h), select: { id: true }, take: BATCH }), (ids) => prisma.webhookDelivery.deleteMany({ where: { id: { in: ids } } })),
   },
   payment_events: {
     count: (c) => prisma.paymentEvent.count({ where: { receivedAt: { lt: c } } }),
@@ -73,8 +73,9 @@ const RUNNERS: Record<string, Runner> = {
   },
 };
 
-function wsWhere<T extends object>(base: T, h: Held) {
-  return h.workspaceIds.length ? { ...base, NOT: { workspaceId: { in: h.workspaceIds } } } : base;
+/** A delivery belongs to a workspace through its endpoint; it has no workspaceId of its own. */
+function deliveryWhere(c: Date, h: Held) {
+  return { createdAt: { lt: c }, ...(h.workspaceIds.length ? { endpoint: { workspaceId: { notIn: h.workspaceIds } } } : {}) };
 }
 
 function outboundWhere(c: Date, h: Held) {
