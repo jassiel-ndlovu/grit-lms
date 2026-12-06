@@ -78,8 +78,26 @@ export const MIN_INVOICE_AFTER_DISCOUNT_CENTS = 100;
  * at least MIN_INVOICE_AFTER_DISCOUNT_CENTS.
  */
 export function discountShares(code: { kind: "PERCENT" | "FIXED"; percentBps: number | null; amountCents: number | null }, totals: number[]): number[] {
-  const room = totals.map((t) => Math.max(0, t - MIN_INVOICE_AFTER_DISCOUNT_CENTS));
-  if (code.kind === "PERCENT") return totals.map((t, i) => Math.min(Math.round((t * (code.percentBps ?? 0)) / 10_000), room[i]));
+  return discountSharesOn(code, totals.map((t) => ({ totalCents: t, baseCents: t })));
+}
+
+/**
+ * The same, when the code only covers part of each invoice: `baseCents` is
+ * the part it covers (the lines for its courses). PERCENT takes that share
+ * of the base; FIXED spreads in proportion to the bases. No invoice loses
+ * more than its base, and each keeps MIN_INVOICE_AFTER_DISCOUNT_CENTS.
+ */
+export function discountSharesOn(
+  code: { kind: "PERCENT" | "FIXED"; percentBps: number | null; amountCents: number | null },
+  items: Array<{ totalCents: number; baseCents: number }>,
+): number[] {
+  const room = items.map((i) => Math.max(0, Math.min(i.baseCents, i.totalCents - MIN_INVOICE_AFTER_DISCOUNT_CENTS)));
+  if (code.kind === "PERCENT") return items.map((i, k) => Math.min(Math.round((Math.max(0, i.baseCents) * (code.percentBps ?? 0)) / 10_000), room[k]));
   const amount = Math.min(code.amountCents ?? 0, room.reduce((a, b) => a + b, 0));
-  return proportional(amount, totals).map((d, i) => Math.min(d, room[i]));
+  return proportional(amount, items.map((i) => Math.max(0, i.baseCents))).map((d, k) => Math.min(d, room[k]));
+}
+
+/** What a code limited to `courseIds` may discount on one invoice: its positive lines for those courses. An empty list covers every line. */
+export function discountableCents(lines: Array<{ courseId: string | null; amountCents: number }>, courseIds: string[]): number {
+  return lines.filter((l) => l.amountCents > 0 && (courseIds.length === 0 || (l.courseId !== null && courseIds.includes(l.courseId)))).reduce((n, l) => n + l.amountCents, 0);
 }

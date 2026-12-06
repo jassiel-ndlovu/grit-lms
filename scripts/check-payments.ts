@@ -7,7 +7,8 @@
 
 import { randomBytes } from "node:crypto";
 
-import { discountShares, planCheckout, proportional } from "../src/features/payments/checkout-math";
+import { discountableCents, discountShares, discountSharesOn, planCheckout, proportional } from "../src/features/payments/checkout-math";
+import { addWorkingDays, payoutStatus } from "../src/features/payments/payout-rules";
 import { RECOVERY, recoveryOwed, takeDeductions } from "../src/features/payments/recovery-math";
 import { decryptSecret, encryptSecret } from "../src/features/payments/secrets";
 import {
@@ -124,6 +125,27 @@ check("recovery: grace, cap and invoice timing", [RECOVERY.graceDays, RECOVERY.m
 check("deductions: at most half of one payout, oldest first", takeDeductions(10000, [{ id: "a", outstandingCents: 3000 }, { id: "b", outstandingCents: 9800 }]), [{ id: "a", amountCents: 3000 }, { id: "b", amountCents: 2000 }]);
 check("deductions: nothing owed takes nothing", takeDeductions(10000, [{ id: "a", outstandingCents: 0 }]), []);
 check("deductions: small debt taken whole", takeDeductions(10000, [{ id: "a", outstandingCents: 150 }]), [{ id: "a", amountCents: 150 }]);
+
+// Discount codes limited to some courses
+const lines = [{ courseId: "maths", amountCents: 100000 }, { courseId: "phys", amountCents: 50000 }, { courseId: null, amountCents: 5000 }, { courseId: "maths", amountCents: -2000 }];
+check("discountable: every line when unlimited (positive only)", discountableCents(lines, []), 155000);
+check("discountable: only the code's courses", discountableCents(lines, ["maths"]), 100000);
+check("discountable: none of the code's courses", discountableCents(lines, ["eng"]), 0);
+check("shares on base = shares on totals", discountSharesOn({ kind: "PERCENT", percentBps: 1000, amountCents: null }, [{ totalCents: 50000, baseCents: 50000 }]), discountShares({ kind: "PERCENT", percentBps: 1000, amountCents: null }, [50000]));
+check("percent of the covered part only", discountSharesOn({ kind: "PERCENT", percentBps: 1000, amountCents: null }, [{ totalCents: 150000, baseCents: 100000 }]), [10000]);
+check("fixed never more than the covered part", discountSharesOn({ kind: "FIXED", percentBps: null, amountCents: 80000 }, [{ totalCents: 150000, baseCents: 50000 }]), [50000]);
+check("fixed spread by covered part", discountSharesOn({ kind: "FIXED", percentBps: null, amountCents: 3000 }, [{ totalCents: 90000, baseCents: 20000 }, { totalCents: 10000, baseCents: 10000 }]), [2000, 1000]);
+check("uncovered invoice gets nothing", discountSharesOn({ kind: "PERCENT", percentBps: 5000, amountCents: null }, [{ totalCents: 40000, baseCents: 0 }]), [0]);
+check("100% of the whole invoice still leaves R1", discountSharesOn({ kind: "PERCENT", percentBps: 10_000, amountCents: null }, [{ totalCents: 40000, baseCents: 40000 }]), [39900]);
+
+// Recent payouts (T+2 working days)
+check("Monday + 2 working days = Wednesday", addWorkingDays(new Date("2026-12-07T10:00:00Z")).toISOString(), "2026-12-09T10:00:00.000Z");
+check("Thursday + 2 = Monday", addWorkingDays(new Date("2026-12-10T10:00:00Z")).toISOString(), "2026-12-14T10:00:00.000Z");
+check("Saturday + 2 = Tuesday", addWorkingDays(new Date("2026-12-12T10:00:00Z")).toISOString(), "2026-12-15T10:00:00.000Z");
+check("on the way before settlement", payoutStatus("SUCCEEDED", new Date("2026-12-07T10:00:00Z"), new Date("2026-12-08T10:00:00Z")), "ON_THE_WAY");
+check("paid from the settlement day", payoutStatus("SUCCEEDED", new Date("2026-12-07T10:00:00Z"), new Date("2026-12-09T10:00:00Z")), "PAID");
+check("refunds win", payoutStatus("REFUNDED", new Date("2026-12-07T10:00:00Z"), new Date("2026-12-08T10:00:00Z")), "REFUNDED");
+check("partial refund", payoutStatus("PARTIALLY_REFUNDED", new Date("2026-11-01T10:00:00Z"), new Date("2026-12-08T10:00:00Z")), "PARTIALLY_REFUNDED");
 
 console.log(failures === 0 ? "\nAll checks passed." : `\n${failures} check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

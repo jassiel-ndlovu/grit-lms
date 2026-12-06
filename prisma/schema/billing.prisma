@@ -567,6 +567,8 @@ model DiscountCode {
   /// Admin console (contracts/admin.md 4.1): only these workspaces may redeem (empty: any), and at most this many times each.
   workspaceIds      String[]      @default([])
   maxPerWorkspace   Int?
+  /// PARENT_INVOICE codes: only fees for these courses are discounted (empty: every course).
+  courseIds         String[]      @default([])
   createdAt         DateTime      @default(now())
 
   redemptions Redemption[]

@@ -84,6 +84,10 @@ model Workspace {
   meetingProvider   MeetingProvider @default(GOOGLE_MEET)
   /// Whether tutors may add their own AI credits once the organisation's run out (#216). Management decides.
   aiPersonalCredits Boolean         @default(false)
+  /// What the workspace teaches, chosen at onboarding (a/ux/01, step 2). Free text, at most 20.
+  subjects          String[]        @default([])
+  /// When someone hid the home page's setup list (dismissOnboarding). Null: still shown.
+  onboardingDismissedAt DateTime?
   createdAt         DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
 

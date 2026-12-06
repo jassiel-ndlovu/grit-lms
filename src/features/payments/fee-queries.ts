@@ -5,7 +5,7 @@
 
 import "server-only";
 
-import { assertBillingEnabled } from "@/features/billing/errors";
+import { assertBillingEnabled, BillingError } from "@/features/billing/errors";
 import { prisma } from "@/lib/db";
 import { courseScopeOf, scopedCourseWhere } from "@/lib/viewer-core";
 import { requireViewer, ViewerError } from "@/lib/viewer";
@@ -13,7 +13,7 @@ import { can, needsScope, seesAllPayoutRecoveries } from "@/lib/viewer-core";
 
 import { listPayableInvoicesFor } from "./checkout";
 import { listFeeDiscountCodesFor } from "./fee-discounts";
-import { listFeeInvoicesFor, payoutSettingsFor } from "./fees";
+import { getFeeInvoiceFor, listFeeInvoicesFor, listFeeSchedulesFor, listRecentPayoutsFor, payoutSettingsFor } from "./fees";
 import { getProvider } from "./provider";
 import { listRecoveriesFor } from "./recovery";
 
@@ -31,8 +31,8 @@ export async function listBanks() {
   return getProvider().listBanks();
 }
 
-/** A tutor sees invoices for the courses they teach; owners and admins see all. */
-export async function listFeeInvoices(input: { courseId?: string; learnerId?: string; status?: "OPEN" | "PAID" | "VOID" | "REFUNDED" | "PARTIALLY_REFUNDED"; cursor?: string } = {}) {
+/** Staff with fees.manage, and the courses a scoped tutor may see fees for (undefined: every course). */
+async function feeStaff(courseId?: string) {
   assertBillingEnabled();
   const viewer = await requireViewer({ permission: "fees.manage", workspace: true });
   let courseIds: string[] | undefined;
@@ -43,9 +43,29 @@ export async function listFeeInvoices(input: { courseId?: string; learnerId?: st
       select: { id: true },
     });
     courseIds = rows.map((r) => r.id);
-    if (input.courseId && !courseIds.includes(input.courseId)) throw new ViewerError("FORBIDDEN");
+    if (courseId && !courseIds.includes(courseId)) throw new ViewerError("FORBIDDEN");
   }
-  return listFeeInvoicesFor(viewer.workspace!.id, { ...input, courseIds });
+  return { viewer, workspaceId: viewer.workspace!.id, courseIds };
+}
+
+/** A tutor sees invoices for the courses they teach; owners and admins see all. */
+export async function listFeeInvoices(input: { courseId?: string; learnerId?: string; status?: "OPEN" | "PAID" | "VOID" | "REFUNDED" | "PARTIALLY_REFUNDED"; cursor?: string } = {}) {
+  const { workspaceId, courseIds } = await feeStaff(input.courseId);
+  return listFeeInvoicesFor(workspaceId, { ...input, courseIds });
+}
+
+/** One fee invoice for the side panel, scoped like listFeeInvoices. NOT_FOUND when missing or not the viewer's. */
+export async function getFeeInvoice(input: { id: string }) {
+  const { workspaceId, courseIds } = await feeStaff();
+  const inv = await getFeeInvoiceFor(workspaceId, { id: input.id, courseIds });
+  if (!inv) throw new BillingError("NOT_FOUND", "That fee wasn't found. Refresh the page and try again.");
+  return inv;
+}
+
+/** Fee schedules (course defaults and per-student fees), scoped like listFeeInvoices. */
+export async function listFeeSchedules(input: { courseId?: string } = {}) {
+  const { workspaceId, courseIds } = await feeStaff(input.courseId);
+  return listFeeSchedulesFor(workspaceId, { courseId: input.courseId, courseIds });
 }
 
 /** Invoices a guardian (their children's) or an adult student (their own) may pay. */
@@ -74,6 +94,23 @@ export async function listPayoutRecoveries() {
     select: { id: true },
   });
   return listRecoveriesFor(accounts.map((a) => a.id));
+}
+
+/**
+ * The last payouts to the viewer's payout account(s), for the Payouts page:
+ * a tutor's own account in PER_TUTOR mode; owners and admins see every
+ * account, like listPayoutRecoveries.
+ */
+export async function listRecentPayouts() {
+  assertBillingEnabled();
+  const viewer = await requireViewer({ workspace: true });
+  if (!can(viewer, "payouts.connect") && !can(viewer, "fees.manage")) throw new ViewerError("FORBIDDEN");
+  const all = seesAllPayoutRecoveries(viewer);
+  const accounts = await prisma.payoutAccount.findMany({
+    where: { workspaceId: viewer.workspace!.id, ...(all ? {} : { membershipId: viewer.membership?.id ?? "-" }) },
+    select: { id: true },
+  });
+  return { items: await listRecentPayoutsFor(accounts.map((a) => a.id)) };
 }
 
 /** The workspace's discount codes for parent invoices. Owners and admins. */

@@ -1,6 +1,6 @@
 # Contract: `getViewer()`
 
-Owner: Agent A. Reader: Agent B. Status: **Draft 1.30, 2026-11-24** (first draft 2026-11-16). B asks for changes in `docs/revamp/b/HANDOFF.md` or an issue labelled `needs-a`; A edits this file in its own pull request.
+Owner: Agent A. Reader: Agent B. Status: **Draft 1.31, 2026-12-06** (first draft 2026-11-16). B asks for changes in `docs/revamp/b/HANDOFF.md` or an issue labelled `needs-a`; A edits this file in its own pull request.
 
 **Answer first.** `getViewer()` is the one server-side call every page, layout and server action uses to learn who is looking and in what context. It returns the user, the active workspace and their role in it (or their learner place), the children they guard, the permission keys they hold there, and whether an admin is impersonating them. It never returns billing amounts or another user's data. There is no `mode` field: the owner removed Simple and Technical modes (plan revision 3).
 
@@ -16,7 +16,9 @@ Model behind it: [a/design/01-tenancy-roles.md](../a/design/01-tenancy-roles.md)
 | `canIn(viewer, permission, scope)` | `src/lib/viewer.ts` | Server only (checks the database) |
 | `switchWorkspace(workspaceId)` | `src/features/workspaces/actions.ts` | Server action |
 | `createWorkspace({ kind, name?, timezone? })` | `src/features/workspaces/actions.ts` | Server action (onboarding) |
-| `updateWorkspaceProfile({ name?, timezone? })` | `src/features/workspaces/actions.ts` | Server action (onboarding step 1, settings) |
+| `updateWorkspaceProfile({ name?, timezone?, slug?, subjects? })` | `src/features/workspaces/actions.ts` | Server action (onboarding steps 1 and 2, settings) |
+| `getOnboarding()` | `src/features/workspaces/onboarding-queries.ts` | Server only (the home page's setup list) |
+| `dismissOnboarding({ dismissed? })` | `src/features/workspaces/actions.ts` | Server action |
 | Safe-action clients `viewerActionClient`, `staffActionClient`, `guardianActionClient`, `adminActionClient` | `src/lib/safe-action.ts` | Server; each adds `ctx.viewer` |
 
 ## Types
@@ -146,7 +148,13 @@ export function canIn(
 
 `createWorkspace({ kind: "SOLO" | "ORGANISATION", name?, timezone?, trial? })` (ux/01, section 3) makes the caller the OWNER of a new workspace. The trial is optional (owner decision 2026-11-20): `trial: false` skips it, and the workspace is read-only for staff until the first payment (`trialEndsAt` comes back null). By default it starts the 14-day trial (Subscription billed to the caller's email; trial caps 20 active students and 100 AI marks), switches to it, and returns `{ workspaceId, slug, name, kind, trialEndsAt }`. The name defaults to "Thandi's practice" or "Thandi's organisation" from the caller's first name; the time zone to `Africa/Johannesburg`. Refused when the email is not verified, or when the caller already owns 3 workspaces. Behind `BILLING=1`.
 
-`updateWorkspaceProfile({ name?, timezone? })` needs `workspace.settings`; names are 2 to 80 characters and the time zone must be an IANA name. Returns `{ id, name, timezone }`.
+`updateWorkspaceProfile({ name?, timezone?, slug?, subjects? })` needs `workspace.settings`; names are 2 to 80 characters and the time zone must be an IANA name. Returns `{ id, name, timezone, slug, subjects }`. Since Draft 1.31:
+- `slug` is the web address (`/w/<slug>` sign-in, `/enquire/<slug>` form). It is lower-cased; 3 to 48 characters of `a-z`, `0-9` and single hyphens, not at the start or end; not a reserved word (our routes and names such as `admin`, `dashboard`, `nexa`; the list is `RESERVED_SLUGS` in `src/features/workspaces/onboarding-rules.ts`, and `checkSlug(input)` there is client-safe, so the form can check as the person types). Taken by another workspace: `CODE_USED: That web address is taken`. Other problems: `FORBIDDEN: <message to show>`. Changing it breaks links that used the old address, so say so next to the field.
+- `subjects: string[]` replaces the list: trimmed, duplicates dropped ignoring case, blanks dropped; at most 20, each up to 60 characters (`normalizeSubjects`). `[]` clears it.
+
+`getOnboarding()` returns `null` without a workspace or without `workspace.settings`, else `{ workspaceId, billingState, dismissedAt: string | null, steps: { business: boolean, subjects: boolean, course: boolean, students: boolean, payouts: "done" | "todo" | "not-mine" }, allDone: boolean }`. `business` is true once the name is no longer the placeholder; `payouts` is `"not-mine"` for someone without `payouts.connect`. Show the list while `dismissedAt` is null and `allDone` is false (and, as now, only in the trial if that is still the rule).
+
+`dismissOnboarding({ dismissed?: boolean })` needs `workspace.settings`; hides the list for everyone in the workspace (`dismissed: false` shows it again). Returns `{ dismissedAt: string | null }`.
 
 ## Rules for B
 
@@ -188,6 +196,7 @@ const viewer = await requireViewer({ persona: "guardian" });
 
 | Date | Change |
 | --- | --- |
+| 2026-12-06 | Draft 1.31. `updateWorkspaceProfile` takes `slug` and `subjects`; new `getOnboarding()` and `dismissOnboarding()` |
 | 2026-11-24 | Draft 1.30. Study assistant: reason `OFF_FOR_STUDENT` (B's per-student switch, #275) |
 | 2026-11-24 | Draft 1.29. Study assistant paid by students' own credits; opens with billing in January |
 | 2026-11-24 | Draft 1.28. AI marks on photo and PDF answers; session notes from transcripts; diagrams |

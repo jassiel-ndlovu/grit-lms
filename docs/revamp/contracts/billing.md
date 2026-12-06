@@ -1,6 +1,6 @@
 # Contract: billing and payments
 
-Owner: Agent A. Reader: Agent B. Status: **Draft 1.18, 2026-11-24.** B asks for changes in `docs/revamp/b/HANDOFF.md` or an issue labelled `needs-a`; A edits this file in its own pull request.
+Owner: Agent A. Reader: Agent B. Status: **Draft 1.19, 2026-12-06.** B asks for changes in `docs/revamp/b/HANDOFF.md` or an issue labelled `needs-a`; A edits this file in its own pull request.
 
 **Answer first.** These are the queries and server actions B's billing, payments, parent portal and admin screens call, with their inputs and return shapes. Workspaces pay Nexa in **30-day periods anchored to the payment date** (no calendar months, no proration). Tiers are Core R99, Plus R139 and Pro R179 per active student per course. Parents and adult students pay tutors through one checkout that can cover several children and tutors. B never computes a price; every amount comes from these calls.
 
@@ -9,7 +9,7 @@ Designs behind this contract: [a/design/03-billing.md](../a/design/03-billing.md
 ## Conventions
 
 - **Files.** Billing: `src/features/billing/queries.ts` and `actions.ts`. Payments: `src/features/payments/queries.ts` and `actions.ts`. Queries are server-only async functions; actions are next-safe-action clients with Zod input.
-- **Results.** Actions return the next-safe-action shape `{ data?, serverError?, validationErrors? }`. `serverError` starts with a stable code: `TRIAL_CAP_REACHED`, `READ_ONLY`, `PAST_DUE`, `BILLING_DISABLED`, `NOT_FOUND`, `CODE_INVALID`, `CODE_EXPIRED`, `CODE_USED`, `CARD_REQUIRED`, `PROVIDER_ERROR`, `FORBIDDEN`. B maps codes to messages; the rest of the string is for logs.
+- **Results.** Actions return the next-safe-action shape `{ data?, serverError?, validationErrors? }`. `serverError` starts with a stable code: `TRIAL_CAP_REACHED`, `READ_ONLY`, `PAST_DUE`, `BILLING_DISABLED`, `NOT_FOUND`, `CODE_INVALID`, `CODE_EXPIRED`, `CODE_USED`, `CARD_REQUIRED`, `PROVIDER_ERROR`, `FORBIDDEN`, `REAUTH_REQUIRED`. B maps codes to messages; the rest of the string is for logs.
 - **Money.** Integer cents in ZAR, in fields ending `Cents`. VAT appears only as `vatCents` and only when `vatRegistered` is true.
 - **Dates.** ISO 8601 strings. Day-only values are `YYYY-MM-DD` in the workspace's time zone.
 - **Permissions.** Each call names the permission from [viewer.md](viewer.md) it checks. "Guardian" means the caller holds an active guardianship for the child concerned.
@@ -98,22 +98,54 @@ One checkout may hold invoices for several children and several tutors.
 
 | Name | Kind | Permission | Input | Returns |
 | --- | --- | --- | --- | --- |
-| `getPayoutSettings` | query | `payouts.connect` or `fees.manage` | none | `{ payoutMode, accounts: Array<{ id, membershipId, businessName, bankName, accountNumberLast4, accountName, status }> }` |
+| `getPayoutSettings` | query | `payouts.connect` or `fees.manage` | none | `{ payoutMode, accounts: Array<{ id, membershipId, holderName, businessName, bankName, accountNumberLast4, accountName, status }> }`. `holderName`: the tutor's name on a PER_TUTOR account, null on the workspace account |
 | `listBanks` | query | `payouts.connect` | none | `Array<{ code, name }>` |
 | `resolvePayoutAccount` | action | `payouts.connect` | `{ bankCode, accountNumber, idNumber? }` | `{ accountName }` |
-| `connectPayoutAccount` | action | `payouts.connect` | `{ bankCode, accountNumber, businessName, idNumber? }` | `{ id, status }` |
+| `connectPayoutAccount` | action | `payouts.connect` | `{ bankCode, accountNumber, businessName, idNumber?, password? }` | `{ id, status }`. `password` is required when the account already exists (changing it); missing or wrong: `REAUTH_REQUIRED` |
+| `listRecentPayouts` | query | `payouts.connect` or `fees.manage` | none | `{ items: Array<{ paymentId, payoutAccountId, paidAt, expectedOn, amountCents, feesCents, recoveredCents, payoutCents, status, invoiceNumbers }> }`, newest first, at most 20 |
 | `setPayoutMode` | action | `workspace.settings` | `{ payoutMode }` | `{ payoutMode }` |
 | `upsertFeeSchedule` | action | `fees.manage` | `{ id?, courseId, learnerId?, kind, amountCents, lessonsInPack?, description, billingDay?, startsOn, endsOn? }` | `{ id }` |
-| `listFeeInvoices` | query | `fees.manage` | `{ courseId?, learnerId?, status?, cursor? }` | `{ items: Array<{ id, number, learnerName, payeeName, totalCents, status, dueAt, paidVia }>, nextCursor }` |
+| `listFeeInvoices` | query | `fees.manage` | `{ courseId?, learnerId?, status?, cursor? }` | `{ items: Array<{ id, number, learnerId, learnerName, payeeName, courseNames: string[], totalCents, status, dueAt, paidVia }>, nextCursor }` |
+| `getFeeInvoice` | query | `fees.manage` (a tutor: invoices with a line on their courses) | `{ id }` | `FeeInvoiceDetail` (below); `NOT_FOUND` when missing or not theirs |
+| `listFeeSchedules` | query | `fees.manage` (a tutor: their courses) | `{ courseId? }` | `Array<{ id, courseId, courseName, learnerId, learnerName, kind, amountCents, lessonsInPack, description, billingDay, startsOn, endsOn, active, createdAt }>`, active first then newest; `startsOn`/`endsOn` are `YYYY-MM-DD`. `learnerId` null is the course default |
 | `issueInvoice` | action | `fees.manage` | `{ learnerId, lines: Array<{ courseId?, description, quantity, unitAmountCents }>, dueAt }` | `{ id, number }` |
 | `voidInvoice` | action | `fees.manage` | `{ invoiceId, reason }` | `{ status }` |
 | `markInvoicePaidOffsite` | action | `fees.markOffsite` | `{ invoiceId, method, amountCents, receivedOn, reference?, note }` | `{ status: "PAID" }` |
 | `voidOffsitePayment` | action | `fees.markOffsite` | `{ offsitePaymentId, reason }` | `{ invoiceStatus }` |
 | ~~`requestRefund`~~ | | | | Dropped (owner decision 2026-11-20): refunds are never self-serve; a Nexa admin refunds after an investigation (`adminRefundFeeInvoice`, section 4) |
-| `listFeeDiscountCodes` | query | `fees.manage`, owners and admins only | none | `Array<{ id, code, description, kind, percentBps, amountCents, startsAt, endsAt, maxRedemptions, redemptions, durationPeriods, active }>` |
-| `createFeeDiscountCode` | action | `fees.manage`, owners and admins only | `{ code, description, kind, percentBps?, amountCents?, startsAt, endsAt?, maxRedemptions?, durationPeriods? }` | `{ id, code }` |
+| `listFeeDiscountCodes` | query | `fees.manage`, owners and admins only | none | `Array<{ id, code, description, kind, percentBps, amountCents, startsAt, endsAt, maxRedemptions, redemptions, durationPeriods, active, courseIds }>` |
+| `createFeeDiscountCode` | action | `fees.manage`, owners and admins only | `{ code, description, kind, percentBps?, amountCents?, startsAt, endsAt?, maxRedemptions?, durationPeriods?, courseIds? }` | `{ id, code }`. `courseIds` (empty or missing: every course) limits the code to fees for those courses |
+| `applyFeeDiscount` | action | `fees.manage`, owners and admins only | `{ learnerId, code, invoiceIds? }` | `{ code, discountCents, invoices: Array<{ invoiceId, number, discountCents, totalCents }> }` |
 | `deactivateFeeDiscountCode` | action | `fees.manage`, owners and admins only | `{ id }` | `{ active: false }` |
 | `listPayoutRecoveries` | query | `payouts.connect` or `fees.manage` | none | `Array<{ id, payoutAccountId, invoiceNumber, refundCents, reason, owedCents, repaidCents, outstandingCents, status, noticeSentAt, deductFrom, payPath, closedAt }>` |
+
+**Draft 1.19 additions (2026-12-06, for B's fees and payouts pages).**
+
+```ts
+type FeeInvoiceDetail = {
+  id: string; number: string; learnerId: string; learnerName: string;
+  status: "OPEN" | "PAID" | "VOID" | "REFUNDED" | "PARTIALLY_REFUNDED";
+  issuedAt: string; dueAt: string; periodStart: string | null; periodEnd: string | null;
+  subtotalCents: number; discountCents: number; totalCents: number;
+  paidAt: string | null; paidVia: "ONLINE" | "OFFSITE" | null;
+  paymentInProgress: boolean;                 // a checkout holds it: void and off-site are refused
+  payee: { payoutAccountId: string; name: string; bankName: string; accountNumberLast4: string };
+  lines: Array<{ id: string; courseId: string | null; courseName: string | null; feeScheduleId: string | null;
+                 description: string; quantity: number; unitAmountCents: number; amountCents: number; isDiscount: boolean }>;
+  discount: { amountCents: number; codes: string[] } | null;
+  payments: Array<{ paymentId: string; reference: string; status: string; channel: string | null; paidAt: string | null; createdAt: string;
+                    amountCents: number; shareCents: number; commissionCents: number; feeShareCents: number }>; // online; failed and abandoned left out
+  offsitePayments: Array<{ id: string; amountCents: number; method: "CASH" | "EFT" | "OTHER"; receivedOn: string /* YYYY-MM-DD */;
+                           reference: string | null; note: string; markedAs: "TUTOR" | "WORKSPACE_ADMIN" | "NEXA_ADMIN";
+                           createdAt: string; voidedAt: string | null; voidReason: string | null }>;
+  refunds: Array<{ id: string; paymentId: string; amountCents: number; reason: string; status: "PENDING" | "PROCESSED" | "FAILED"; createdAt: string; processedAt: string | null }>;
+};
+```
+
+- **Recent payouts.** One row per card checkout and payout account, newest first, at most 20; same accounts as `listPayoutRecoveries` (a tutor their own in PER_TUTOR mode; owners and admins every account, so show which by `payoutAccountId`). `amountCents` is what parents paid for those fees, `feesCents` what came off it (Nexa's 2% and the card fee), `recoveredCents` what went toward a refund being recovered, `payoutCents` what reaches the bank. Paystack settles two working days after payment: `expectedOn` is that date, and `status` is `ON_THE_WAY` until then, `PAID` after, or `REFUNDED` / `PARTIALLY_REFUNDED`. Off-site payments never appear (they never pass through Nexa).
+- **Changing the payout account.** When `getPayoutSettings` already lists the caller's account (the workspace account, or their own in PER_TUTOR mode), `connectPayoutAccount` needs `password`. `REAUTH_REQUIRED` says why: no password given, the wrong one, or an account with no password yet (Google sign-in only), which is told to set one with "Forgot password". Same check as changing an email. Refused while impersonating, as before.
+- **Course-limited codes.** A code with `courseIds` discounts only the lines for those courses, at checkout and in `applyFeeDiscount`; a percentage is of those lines, a fixed amount never more than them. A checkout with none of those courses gets `CODE_INVALID`.
+- **`applyFeeDiscount`.** Staff put a code on one student's OPEN fees (all of them, or `invoiceIds`), skipping any with a payment in progress or a discount already. Each gets a discount line and a lower total, which is what parents then pay (no new email goes out). It counts as one period for that student (`durationPeriods`, `maxRedemptions` hold). Errors: `CODE_INVALID` (unknown, another organisation's, nothing to discount), `CODE_EXPIRED`, `CODE_USED`, `NOT_FOUND` (student gone).
 
 **Refund recovery (2026-11-20, owner decision).** Paystack takes a refund from Nexa's balance. The payee owes their share of it (refund x the invoice's split share / the invoice total); Nexa bears its commission part. The payee is emailed a notice of deduction when Paystack processes the refund. From 7 days later, each checkout that pays them sends them less, at most 50% of that payout, oldest debt first, until it is repaid. After 60 days with nothing recovered they are emailed an invoice to pay by card at `payPath` (`/api/payouts/recoveries/[id]/pay`, a plain link); afterwards they land on `/dashboard/fees?recovery=paid|pending|failed|nothing-owed|not-found|unknown|unavailable|error`. `listPayoutRecoveries` shows a tutor their own account's recoveries (owners and admins see all); `status` is `ACTIVE`, `RECOVERED`, `CANCELLED` or `WAIVED`. B: show active ones on the payouts or fees screen with what is outstanding and when deductions start, a Pay button when `payPath` is set, and handle the `recovery` query parameter on `/dashboard/fees`.
 
@@ -252,6 +284,7 @@ Plus and Pro only (owner decision 22 Nov). **Who sees it:** anyone with `reports
 
 | Date | Change |
 | --- | --- |
+| 2026-12-06 | Draft 1.19. For B's fees and payouts pages: `listFeeInvoices` items gain `learnerId` and `courseNames`; `getPayoutSettings` accounts gain `holderName`; new `getFeeInvoice`, `listFeeSchedules`, `listRecentPayouts`, `applyFeeDiscount`; `createFeeDiscountCode` takes `courseIds`; `connectPayoutAccount` asks for the password again when changing an account (new code `REAUTH_REQUIRED`) |
 | 2026-11-24 | Draft 1.18. AI credit top-ups (owner decisions 24 Nov): packs, 8–15% markup, supplier-based validity, organisation and student credits; the study assistant paid by students |
 | 2026-11-23 | Draft 1.17. The business dashboard (Plus and Pro): `getBusinessDashboardStatus`, `getBusinessDashboard` |
 | 2026-11-23 | Draft 1.16. AI credits (#216): pools, allowances, spending order, actions and the admin grant ("AI credits" section). AI marking spends credits when billing is on |
