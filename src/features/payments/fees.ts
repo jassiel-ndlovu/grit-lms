@@ -17,6 +17,7 @@ import { prisma } from "@/lib/db";
 import { emitWebhook } from "@/features/api/webhooks";
 
 import { queueFeeEmail } from "./fee-emails";
+import { addWorkingDays, payoutStatus, RECENT_PAYOUTS_LIMIT } from "./payout-rules";
 import { getProvider, type PaymentProvider } from "./provider";
 
 type Tx = Prisma.TransactionClient;
@@ -41,7 +42,16 @@ export async function payoutSettingsFor(workspaceId: string) {
       select: { id: true, membershipId: true, businessName: true, bankName: true, accountNumberLast4: true, accountName: true, status: true },
     }),
   ]);
-  return { payoutMode: settings?.payoutMode ?? ("WORKSPACE" as const), accounts };
+  // PER_TUTOR accounts: the tutor's name, for the owner's table of tutors.
+  const memberIds = accounts.map((a) => a.membershipId).filter((m): m is string => !!m);
+  const members = memberIds.length
+    ? await prisma.membership.findMany({ where: { id: { in: memberIds } }, select: { id: true, user: { select: { name: true } } } })
+    : [];
+  const holder = new Map(members.map((m) => [m.id, m.user.name]));
+  return {
+    payoutMode: settings?.payoutMode ?? ("WORKSPACE" as const),
+    accounts: accounts.map((a) => ({ ...a, holderName: a.membershipId ? holder.get(a.membershipId) ?? null : null })),
+  };
 }
 
 export async function setPayoutMode(actor: Actor, workspaceId: string, payoutMode: "WORKSPACE" | "PER_TUTOR") {
@@ -330,16 +340,166 @@ export async function listFeeInvoicesFor(
     orderBy: [{ issuedAt: "desc" }, { id: "desc" }],
     take: limit + 1,
     ...(input.cursor ? { cursor: { id: input.cursor }, skip: 1 } : {}),
-    select: { id: true, number: true, learnerId: true, studentUserId: true, totalCents: true, status: true, dueAt: true, paidVia: true, payoutAccount: { select: { businessName: true } } },
+    select: {
+      id: true, number: true, learnerId: true, studentUserId: true, totalCents: true, status: true, dueAt: true, paidVia: true,
+      payoutAccount: { select: { businessName: true } }, lines: { select: { courseId: true } },
+    },
   });
   const page = rows.slice(0, limit);
-  const users = await prisma.user.findMany({ where: { id: { in: page.map((r) => r.studentUserId) } }, select: { id: true, name: true } });
+  const courseIdsOnPage = [...new Set(page.flatMap((r) => r.lines.map((l) => l.courseId)).filter((c): c is string => !!c))];
+  const [users, courses] = await Promise.all([
+    prisma.user.findMany({ where: { id: { in: page.map((r) => r.studentUserId) } }, select: { id: true, name: true } }),
+    courseIdsOnPage.length ? prisma.course.findMany({ where: { id: { in: courseIdsOnPage } }, select: { id: true, name: true } }) : Promise.resolve([]),
+  ]);
   const name = new Map(users.map((u) => [u.id, u.name]));
+  const courseName = new Map(courses.map((c) => [c.id, c.name]));
   return {
     items: page.map((r) => ({
-      id: r.id, number: r.number, learnerName: name.get(r.studentUserId) ?? "", payeeName: r.payoutAccount.businessName,
+      id: r.id, number: r.number, learnerId: r.learnerId, learnerName: name.get(r.studentUserId) ?? "", payeeName: r.payoutAccount.businessName,
+      courseNames: [...new Set(r.lines.map((l) => (l.courseId ? courseName.get(l.courseId) : undefined)).filter((n): n is string => !!n))],
       totalCents: r.totalCents, status: r.status, dueAt: r.dueAt.toISOString(), paidVia: r.paidVia,
     })),
     nextCursor: rows.length > limit ? page[page.length - 1].id : null,
   };
+}
+
+/**
+ * One fee invoice with everything the side panel shows (a/ux/04, section
+ * 6): lines with their course, online payments, off-site payments, refunds
+ * and the discount. `courseIds` limits a tutor to invoices with a line on
+ * their courses, like listFeeInvoicesFor. Null when not found or not theirs.
+ */
+export async function getFeeInvoiceFor(workspaceId: string, input: { id: string; courseIds?: string[] }) {
+  const inv = await prisma.invoice.findFirst({
+    where: {
+      id: input.id, workspaceId, status: { not: "DRAFT" },
+      ...(input.courseIds ? { lines: { some: { courseId: { in: input.courseIds } } } } : {}),
+    },
+    select: {
+      id: true, number: true, learnerId: true, studentUserId: true, status: true, issuedAt: true, dueAt: true, periodStart: true, periodEnd: true,
+      subtotalCents: true, discountCents: true, totalCents: true, paidAt: true, paidVia: true, lockedUntil: true,
+      payoutAccount: { select: { id: true, businessName: true, bankName: true, accountNumberLast4: true } },
+      lines: { orderBy: { id: "asc" }, select: { id: true, courseId: true, feeScheduleId: true, description: true, quantity: true, unitAmountCents: true, amountCents: true, discountCodeId: true } },
+      allocations: {
+        select: {
+          id: true, amountCents: true, shareCents: true, commissionCents: true, feeShareCents: true,
+          payment: { select: { id: true, reference: true, status: true, paidAt: true, createdAt: true, channel: true } },
+          refunds: { orderBy: { createdAt: "asc" }, select: { id: true, amountCents: true, reason: true, status: true, createdAt: true, processedAt: true } },
+        },
+      },
+      offsitePayments: {
+        orderBy: { createdAt: "asc" },
+        select: { id: true, amountCents: true, method: true, receivedOn: true, reference: true, note: true, markedAs: true, createdAt: true, voidedAt: true, voidReason: true },
+      },
+    },
+  });
+  if (!inv) return null;
+  const courseIds = [...new Set(inv.lines.map((l) => l.courseId).filter((c): c is string => !!c))];
+  const codeIds = [...new Set(inv.lines.map((l) => l.discountCodeId).filter((c): c is string => !!c))];
+  const [student, courses, codes] = await Promise.all([
+    prisma.user.findUnique({ where: { id: inv.studentUserId }, select: { name: true } }),
+    courseIds.length ? prisma.course.findMany({ where: { id: { in: courseIds } }, select: { id: true, name: true } }) : Promise.resolve([]),
+    codeIds.length ? prisma.discountCode.findMany({ where: { id: { in: codeIds } }, select: { id: true, code: true } }) : Promise.resolve([]),
+  ]);
+  const courseName = new Map(courses.map((c) => [c.id, c.name]));
+  const iso = (d: Date | null) => d?.toISOString() ?? null;
+  // Pending checkouts that never completed aren't payments; show what moved money or is still in flight.
+  const shown = inv.allocations.filter((a) => a.payment.status !== "FAILED" && a.payment.status !== "ABANDONED");
+  return {
+    id: inv.id, number: inv.number, learnerId: inv.learnerId, learnerName: student?.name ?? "", status: inv.status,
+    issuedAt: inv.issuedAt.toISOString(), dueAt: inv.dueAt.toISOString(), periodStart: iso(inv.periodStart), periodEnd: iso(inv.periodEnd),
+    subtotalCents: inv.subtotalCents, discountCents: inv.discountCents, totalCents: inv.totalCents,
+    paidAt: iso(inv.paidAt), paidVia: inv.paidVia, paymentInProgress: !!inv.lockedUntil && inv.lockedUntil > new Date(),
+    payee: { payoutAccountId: inv.payoutAccount.id, name: inv.payoutAccount.businessName, bankName: inv.payoutAccount.bankName, accountNumberLast4: inv.payoutAccount.accountNumberLast4 },
+    lines: inv.lines.map((l) => ({
+      id: l.id, courseId: l.courseId, courseName: l.courseId ? courseName.get(l.courseId) ?? null : null, feeScheduleId: l.feeScheduleId,
+      description: l.description, quantity: l.quantity, unitAmountCents: l.unitAmountCents, amountCents: l.amountCents, isDiscount: !!l.discountCodeId,
+    })),
+    discount: inv.discountCents > 0 ? { amountCents: inv.discountCents, codes: codes.map((c) => c.code) } : null,
+    payments: shown.map((a) => ({
+      paymentId: a.payment.id, reference: a.payment.reference, status: a.payment.status, channel: a.payment.channel,
+      paidAt: iso(a.payment.paidAt), createdAt: a.payment.createdAt.toISOString(),
+      amountCents: a.amountCents, shareCents: a.shareCents, commissionCents: a.commissionCents, feeShareCents: a.feeShareCents,
+    })),
+    offsitePayments: inv.offsitePayments.map((o) => ({
+      id: o.id, amountCents: o.amountCents, method: o.method, receivedOn: o.receivedOn.toISOString().slice(0, 10), reference: o.reference,
+      note: o.note, markedAs: o.markedAs, createdAt: o.createdAt.toISOString(), voidedAt: iso(o.voidedAt), voidReason: o.voidReason,
+    })),
+    refunds: shown.flatMap((a) => a.refunds.map((r) => ({
+      id: r.id, paymentId: a.payment.id, amountCents: r.amountCents, reason: r.reason, status: r.status, createdAt: r.createdAt.toISOString(), processedAt: iso(r.processedAt),
+    }))),
+  };
+}
+
+/** Fee schedules, as upsertFeeSchedule saves them; `courseIds` limits a tutor to their courses. Active first, then newest. */
+export async function listFeeSchedulesFor(workspaceId: string, input: { courseId?: string; courseIds?: string[] }) {
+  const courseFilter = input.courseId ? [input.courseId] : input.courseIds;
+  const rows = await prisma.feeSchedule.findMany({
+    where: { workspaceId, ...(courseFilter ? { courseId: { in: courseFilter } } : {}) },
+    orderBy: [{ active: "desc" }, { createdAt: "desc" }, { id: "desc" }],
+    take: 500,
+    select: {
+      id: true, courseId: true, learnerId: true, kind: true, amountCents: true, lessonsInPack: true, description: true, billingDay: true,
+      startsOn: true, endsOn: true, active: true, createdAt: true,
+      course: { select: { name: true } }, learner: { select: { user: { select: { name: true } } } },
+    },
+  });
+  const day = (d: Date) => d.toISOString().slice(0, 10);
+  return rows.map((r) => ({
+    id: r.id, courseId: r.courseId, courseName: r.course.name, learnerId: r.learnerId, learnerName: r.learner?.user.name ?? null,
+    kind: r.kind, amountCents: r.amountCents, lessonsInPack: r.lessonsInPack, description: r.description, billingDay: r.billingDay,
+    startsOn: day(r.startsOn), endsOn: r.endsOn ? day(r.endsOn) : null, active: r.active, createdAt: r.createdAt.toISOString(),
+  }));
+}
+
+/**
+ * The last payouts to `payoutAccountIds` (a/ux/04, section 7): one row per
+ * card checkout and account, newest first. `amountCents` is what parents
+ * paid for these fees; `feesCents` what came off it (Nexa's 2% and the card
+ * fee); `recoveredCents` what went toward a refund being recovered;
+ * `payoutCents` what reaches the bank. `expectedOn` is T+2 working days.
+ */
+export async function listRecentPayoutsFor(payoutAccountIds: string[], now: Date = new Date()) {
+  if (payoutAccountIds.length === 0) return [];
+  const allocs = await prisma.paymentAllocation.findMany({
+    where: {
+      payoutAccountId: { in: payoutAccountIds },
+      payment: { purpose: "PARENT_CHECKOUT", status: { in: ["SUCCEEDED", "REFUNDED", "PARTIALLY_REFUNDED"] }, paidAt: { not: null } },
+    },
+    orderBy: [{ payment: { paidAt: "desc" } }, { id: "desc" }],
+    take: RECENT_PAYOUTS_LIMIT * 5,
+    select: {
+      payoutAccountId: true, amountCents: true, shareCents: true, invoice: { select: { number: true } },
+      payment: { select: { id: true, status: true, paidAt: true } },
+    },
+  });
+  const rows = new Map<string, { paymentId: string; payoutAccountId: string; paidAt: Date; status: string; amountCents: number; shareCents: number; invoiceNumbers: string[] }>();
+  for (const a of allocs) {
+    const key = `${a.payment.id}:${a.payoutAccountId}`;
+    const r = rows.get(key) ?? { paymentId: a.payment.id, payoutAccountId: a.payoutAccountId, paidAt: a.payment.paidAt!, status: a.payment.status, amountCents: 0, shareCents: 0, invoiceNumbers: [] };
+    r.amountCents += a.amountCents;
+    r.shareCents += a.shareCents;
+    r.invoiceNumbers.push(a.invoice.number);
+    rows.set(key, r);
+  }
+  const page = [...rows.values()].slice(0, RECENT_PAYOUTS_LIMIT);
+  const deductions = page.length
+    ? await prisma.payoutRecoveryDeduction.findMany({
+      where: { paymentId: { in: page.map((r) => r.paymentId) }, recovery: { payoutAccountId: { in: payoutAccountIds } } },
+      select: { paymentId: true, amountCents: true, recovery: { select: { payoutAccountId: true } } },
+    })
+    : [];
+  const recovered = new Map<string, number>();
+  for (const d of deductions) {
+    const key = `${d.paymentId}:${d.recovery.payoutAccountId}`;
+    recovered.set(key, (recovered.get(key) ?? 0) + d.amountCents);
+  }
+  return page.map((r) => {
+    const rec = recovered.get(`${r.paymentId}:${r.payoutAccountId}`) ?? 0;
+    return {
+      paymentId: r.paymentId, payoutAccountId: r.payoutAccountId, paidAt: r.paidAt.toISOString(), expectedOn: addWorkingDays(r.paidAt).toISOString(),
+      amountCents: r.amountCents, feesCents: r.amountCents - r.shareCents, recoveredCents: rec, payoutCents: Math.max(0, r.shareCents - rec),
+      status: payoutStatus(r.status, r.paidAt, now), invoiceNumbers: r.invoiceNumbers,
+    };
+  });
 }

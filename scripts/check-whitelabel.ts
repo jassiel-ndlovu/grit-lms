@@ -7,7 +7,7 @@
  */
 
 import { applyBrand, brandedTemplate, cleanSenderName, fromWithName, senderLabel, validAccent, type EmailBrand } from "../src/features/workspaces/brand-rules";
-import { branchProgress, orgChecklist } from "../src/features/workspaces/onboarding-rules";
+import { branchProgress, checkSlug, MAX_SUBJECTS, normalizeSubjects, orgChecklist } from "../src/features/workspaces/onboarding-rules";
 
 let failures = 0;
 function check(name: string, got: unknown, want: unknown) {
@@ -58,6 +58,27 @@ const list = orgChecklist({ branches: 2, brand: false, brandAllowed: false, payo
 check("branding hidden when the plan doesn't allow it", list.some((s) => s.key === "brand"), false);
 check("required steps", list.filter((s) => !s.optional).map((s) => `${s.key}:${s.done}`), ["branches:true", "staff:true", "students:false"]);
 check("branding shown on Plus", orgChecklist({ branches: 0, brand: true, brandAllowed: true, payout: false, fees: false, enquiryForm: false, staffImported: false, studentsImported: false, calendarImported: false }).find((s) => s.key === "brand")?.done, true);
+
+// Web address (updateWorkspaceProfile slug)
+check("slug lower-cased and trimmed", checkSlug("  Thandi-Maths "), { ok: true, slug: "thandi-maths" });
+check("slug too short", checkSlug("ab").ok, false);
+check("slug too long", checkSlug("a".repeat(49)).ok, false);
+check("slug 48 is fine", checkSlug("a".repeat(48)).ok, true);
+check("slug no spaces", checkSlug("thandi maths").ok, false);
+check("slug no leading hyphen", checkSlug("-thandi").ok, false);
+check("slug no double hyphen", checkSlug("thandi--maths").ok, false);
+check("slug no underscores", checkSlug("thandi_maths").ok, false);
+check("slug reserved: admin", checkSlug("admin").ok, false);
+check("slug reserved: Dashboard (any case)", checkSlug("Dashboard").ok, false);
+check("slug reserved: nexa", checkSlug("nexa").ok, false);
+check("slug digits fine", checkSlug("maths-101").ok, true);
+
+// Subjects
+check("subjects trimmed, single-spaced, deduped ignoring case", normalizeSubjects(["  Maths ", "maths", "Physical   Science", "", " "]), ["Maths", "Physical Science"]);
+check("subjects: none", normalizeSubjects([]), []);
+check("subjects: too long", normalizeSubjects(["x".repeat(61)]), null);
+check("subjects: too many", normalizeSubjects(Array.from({ length: MAX_SUBJECTS + 1 }, (_, i) => `S${i}`)), null);
+check("subjects: duplicates don't count toward the cap", normalizeSubjects([...Array.from({ length: MAX_SUBJECTS }, (_, i) => `S${i}`), "s0"])?.length, MAX_SUBJECTS);
 
 console.log(failures ? `\n${failures} failed` : "\nAll passed");
 process.exit(failures ? 1 : 0);

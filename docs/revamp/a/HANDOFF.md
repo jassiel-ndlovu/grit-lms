@@ -3,6 +3,30 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
+## 2026-12-06 Fees, payouts and setup for B, `revamp/a-fees-setup-server`
+
+B (admin console UI session) asked for the server side of its fees, payouts and setup pages for the owner demo.
+
+**Done (billing.md Draft 1.19, viewer.md Draft 1.31):**
+- `listFeeInvoices` items gain `learnerId` and `courseNames`; `getPayoutSettings` accounts gain `holderName` (PER_TUTOR).
+- New queries `getFeeInvoice({ id })`, `listFeeSchedules({ courseId? })`, `listRecentPayouts()` (T+2 working days, pure rule in `payout-rules.ts`).
+- Discount codes: `courseIds` on `createFeeDiscountCode` (checkout honours it), and `applyFeeDiscount({ learnerId, code, invoiceIds? })` for staff.
+- `connectPayoutAccount` asks for the password again when an account already exists (same check as changing an email; code `REAUTH_REQUIRED`).
+- `updateWorkspaceProfile` takes `slug` (format, reserved words, unique) and `subjects`; new `getOnboarding()` and `dismissOnboarding()`.
+- **Migration** `54_fees_setup`, additive: `DiscountCode.courseIds`, `Workspace.subjects`, `Workspace.onboardingDismissedAt`.
+- Checks: `check-payments` (course-limited discount shares, payout dates and status) and `check-whitelabel` (slug and subjects).
+- **Tested on Preview (6 Dec, owner's OK):** a tsx harness ran every new read on the Brightside demo (reads only) and Ubuntu seed workspaces, and every new action on Ubuntu seed: slug rules, subjects, dismiss and show, a physics-only code at checkout and through `applyFeeDiscount`, and the password re-check's refusals (the seed password isn't on this machine, so the success path is the existing email-change check). 43 of 43 passed; every write was undone (test code deleted, invoice INV-SEED-U-004 and the workspace restored), audit rows stay.
+
+**Next:** production `migrate deploy` of 54 after the owner's OK, with a Neon backup branch (check for a free slot first).
+
+**Retired:** `/api/events` (owner's OK, 6 Dec). Nothing called it; the old assignment editor it served is now a redirect.
+
+**Held by the owner (6 Dec):** tutor-to-parent messaging and a test lockdown flag (B's items 12 and 13). Not built either: the owner email when payout details change (a/ux/04 proposed it with the re-auth).
+
+**Blocked on the other agent:** nothing. B wires the new calls in.
+
+**Questions for the owner:** OK to apply `54_fees_setup` to production after merge?
+
 ## 2026-12-05 Admin console batch 6, privacy and support, `revamp/a-admin-privacy`
 
 **Production:** #301 merged and deployed at 19:18 UTC. The backup before 52 failed: Neon allows 10 branches and all were taken. With the owner's OK, the four 2026-11-24 backups were deleted. Then:

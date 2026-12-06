@@ -18,7 +18,7 @@ import { MEETING_PROVIDERS } from "@/lib/viewer-core";
 import { requireViewer, ViewerError } from "@/lib/viewer";
 import { can } from "@/lib/viewer-core";
 
-import { createWorkspaceFor, updateWorkspaceProfileFor } from "./onboarding";
+import { createWorkspaceFor, dismissOnboardingFor, updateWorkspaceProfileFor } from "./onboarding";
 import { switchTeachingOffFor } from "./teaching";
 
 // Not exported: a "use server" module may only export async functions.
@@ -84,14 +84,30 @@ export const createWorkspace = viewerActionClient
     return r;
   });
 
-/** Onboarding step 1 and workspace settings: name and time zone. Needs `workspace.settings`. */
+/** Onboarding steps 1 and 2 and workspace settings: name, time zone, web address and subjects. Needs `workspace.settings`. */
 export const updateWorkspaceProfile = viewerActionClient
-  .schema(z.object({ name: z.string().max(80).optional(), timezone: z.string().min(1).max(64).optional() }))
+  .schema(z.object({
+    name: z.string().max(80).optional(),
+    timezone: z.string().min(1).max(64).optional(),
+    slug: z.string().max(64).optional(),
+    subjects: z.array(z.string().max(200)).max(100).optional(),
+  }))
   .action(async ({ parsedInput }) => {
     const viewer = await requireViewer({ workspace: true });
     if (!can(viewer, "workspace.settings")) throw new ViewerError("FORBIDDEN");
     const r = await updateWorkspaceProfileFor(viewer.user.id, viewer.workspace!.id, parsedInput);
     revalidatePath("/", "layout");
+    return r;
+  });
+
+/** Hides the home page's setup list for the whole workspace (`dismissed: false` shows it again). Needs `workspace.settings`. */
+export const dismissOnboarding = viewerActionClient
+  .schema(z.object({ dismissed: z.boolean().optional() }))
+  .action(async ({ parsedInput }) => {
+    const viewer = await requireViewer({ workspace: true });
+    if (!can(viewer, "workspace.settings")) throw new ViewerError("FORBIDDEN");
+    const r = await dismissOnboardingFor(viewer.user.id, viewer.workspace!.id, parsedInput.dismissed ?? true);
+    revalidatePath("/dashboard", "layout");
     return r;
   });
 

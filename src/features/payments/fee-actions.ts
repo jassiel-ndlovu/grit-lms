@@ -16,9 +16,10 @@ import { canIn, requireViewer, ViewerError, type Viewer } from "@/lib/viewer";
 import { can, needsScope } from "@/lib/viewer-core";
 import { prisma } from "@/lib/db";
 
-import { createFeeDiscountCode as createFeeDiscountCodeFor, deactivateFeeDiscountCode as deactivateFeeDiscountCodeFor } from "./fee-discounts";
+import { applyFeeDiscountFor, createFeeDiscountCode as createFeeDiscountCodeFor, deactivateFeeDiscountCode as deactivateFeeDiscountCodeFor } from "./fee-discounts";
 import * as fees from "./fees";
 import { refuseWhileImpersonating } from "@/features/admin/console/impersonation";
+import { assertPasswordAgain } from "./reauth";
 
 async function staff(permission?: Parameters<typeof can>[1]) {
   assertBillingEnabled();
@@ -94,6 +95,8 @@ export const connectPayoutAccount = viewerActionClient
     accountNumber: z.string().min(6).max(24),
     businessName: z.string().trim().min(2).max(100),
     idNumber: z.string().max(20).optional(),
+    /** Required when an account is already connected (a/ux/04, section 7): changing where money goes asks for the password again. */
+    password: z.string().min(1).max(200).optional(),
   }))
   .action(async ({ parsedInput }) => {
     await refuseWhileImpersonating();
@@ -106,7 +109,10 @@ export const connectPayoutAccount = viewerActionClient
     } else if (!can(viewer, "payouts.connect")) {
       throw new ViewerError("FORBIDDEN");
     }
-    return done(await fees.connectPayoutAccount(actorOf(viewer), { ...parsedInput, workspaceId, membershipId, contactEmail: viewer.user.email }));
+    const { password, ...account } = parsedInput;
+    const existing = await prisma.payoutAccount.findFirst({ where: { workspaceId, membershipId }, select: { id: true } });
+    if (existing) await assertPasswordAgain(viewer.user.id, password);
+    return done(await fees.connectPayoutAccount(actorOf(viewer), { ...account, workspaceId, membershipId, contactEmail: viewer.user.email }));
   });
 
 export const upsertFeeSchedule = viewerActionClient
@@ -200,6 +206,7 @@ export const createFeeDiscountCode = viewerActionClient
     endsAt: isoDate.nullable().optional(),
     maxRedemptions: z.number().int().positive().nullable().optional(),
     durationPeriods: z.number().int().positive().nullable().optional(),
+    courseIds: z.array(z.string().min(1).max(64)).max(200).nullable().optional(),
   }))
   .action(async ({ parsedInput }) => {
     const { viewer, workspaceId } = await workspaceFeeManager();
@@ -211,4 +218,12 @@ export const deactivateFeeDiscountCode = viewerActionClient
   .action(async ({ parsedInput }) => {
     const { viewer, workspaceId } = await workspaceFeeManager();
     return done(await deactivateFeeDiscountCodeFor(actorOf(viewer), workspaceId, parsedInput));
+  });
+
+/** Applies a code to one student's open fees (owners and admins, like the codes themselves). `invoiceIds` limits it to some of them. */
+export const applyFeeDiscount = viewerActionClient
+  .schema(z.object({ learnerId: z.string().min(1).max(64), code: z.string().trim().min(3).max(32), invoiceIds: z.array(z.string().min(1).max(64)).min(1).max(50).optional() }))
+  .action(async ({ parsedInput }) => {
+    const { viewer, workspaceId } = await workspaceFeeManager();
+    return done(await applyFeeDiscountFor(actorOf(viewer), workspaceId, parsedInput));
   });
