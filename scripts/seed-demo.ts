@@ -22,6 +22,8 @@
  *             marks), Music theory (lesson packs and bookings)
  *   Students  eight, one adult who pays their own fees; one struggling
  *   Parents   one with two children, one with one
+ *   Admin     Nexa staff in four roles and seven more workspaces in every
+ *             billing state, for the admin console: scripts/seed-demo-admin.ts
  *   And       tests open and marked, assignments, a weekly timetable with
  *             attendance, gradebook weights, a released term report,
  *             leaderboards, practice history, study chats, at-risk alerts,
@@ -39,6 +41,7 @@ import { PrismaClient, type QuestionType } from "../src/generated/prisma";
 import { SERVICES } from "../src/features/billing/catalogue";
 import { occurrenceKey } from "../src/features/staff/timesheet-math";
 import { checkTarget } from "./seed-fake";
+import { seedAdmin, wipeAdmin } from "./seed-demo-admin";
 
 const DOMAIN = "@example.test";
 const ENV_FILE = ".env.demo-accounts";
@@ -59,6 +62,7 @@ const prisma = new PrismaClient();
 /* ------------------------------------------------------------------------- */
 
 async function wipe() {
+  await wipeAdmin(prisma);
   const users = (await prisma.user.findMany({ where: { email: { startsWith: "demo.", endsWith: DOMAIN } }, select: { id: true } })).map((u) => u.id);
   const ws = (await prisma.workspace.findMany({ where: { slug: { startsWith: "demo-" } }, select: { id: true } })).map((w) => w.id);
   const courses = (await prisma.course.findMany({ where: { workspaceId: { in: ws } }, select: { id: true } })).map((c) => c.id);
@@ -105,6 +109,7 @@ async function wipe() {
   await prisma.auditLog.deleteMany({ where: { OR: [{ workspaceId: { in: ws } }, { actorUserId: { in: users } }] } });
   await prisma.paymentAllocation.deleteMany({ where: { paymentId: { in: payments } } });
   await prisma.invoice.updateMany({ where: { workspaceId: { in: ws } }, data: { lockedByPaymentId: null } });
+  await prisma.refund.deleteMany({ where: { paymentId: { in: payments } } });
   await prisma.payment.deleteMany({ where: { id: { in: payments } } });
   await prisma.offsitePayment.deleteMany({ where: { workspaceId: { in: ws } } });
   await prisma.lessonCredit.deleteMany({ where: { workspaceId: { in: ws } } });
@@ -147,7 +152,7 @@ async function wipe() {
 
 type Ctx = { hash: string; accounts: Array<[string, string]> };
 
-async function person(ctx: Ctx, key: string, name: string, role: "TUTOR" | "STUDENT" | "PARENT", note: string) {
+async function person(ctx: Ctx, key: string, name: string, role: "TUTOR" | "STUDENT" | "PARENT" | "ADMIN", note: string) {
   const email = `demo.${key}${DOMAIN}`;
   const u = await prisma.user.create({ data: { name, email, password: ctx.hash, role, emailVerified: new Date(), emailConfirmed: true } });
   await prisma.account.create({ data: { providerId: "credential", accountId: u.id, userId: u.id, password: ctx.hash } });
@@ -996,6 +1001,14 @@ async function seed(password: string) {
   await note(P.pieter.id, "Priya handed in the Trigonometry test", "Ready to mark.", "TEST_SUBMITTED", "/dashboard/tutor-tests", 1, false, maths.id);
   await note(P.pieter.id, "Grading reminder", "2 probability projects are waiting to be marked.", "GRADING_REMINDER", "/dashboard/assignments", 0.3);
   await note(P.naledi.id, "AI-suggested marks are ready", "2 essays have suggested marks to review.", "TEST_SUBMITTED", "/dashboard/tutor-tests", 2, false, english.id);
+
+  /* The Nexa admin console (scripts/seed-demo-admin.ts) ------------------------------ */
+  const admin = await seedAdmin(prisma, {
+    person: (key, name, role, about) => person(ctx, key, name, role, about),
+    brightside: { id: W, seats, periodStart },
+    P: { owner: P.owner, admin: P.admin, refilwe: P.refilwe, sipho: P.sipho, grace: P.grace, mpho: P.mpho, lerato: P.lerato, zanele: P.zanele, pieter: P.pieter },
+  });
+  console.log(`seed-demo: admin console data for ${admin.workspaces} workspaces, ${admin.nexaAdmins} Nexa admins`);
 
   return ctx.accounts;
 }
