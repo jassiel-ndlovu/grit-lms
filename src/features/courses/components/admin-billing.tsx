@@ -81,7 +81,7 @@ export function VolumeMeter({ volume }: { volume: PaymentVolume }) {
     <section aria-labelledby="volume-heading" className="space-y-1.5 text-sm">
       <div className="flex flex-wrap justify-between gap-x-4">
         <h2 id="volume-heading" className="text-foreground font-semibold">
-          Paystack volume
+          Card payments volume
         </h2>
         <span className="text-muted-foreground tabular-nums">
           {formatRand(volume.lifetimeCents)} of {formatRand(volume.capCents)} · {volume.percent.toLocaleString("en-ZA")}%
@@ -98,7 +98,7 @@ export function VolumeMeter({ volume }: { volume: PaymentVolume }) {
         <div className={`h-full ${BAR[tone] ?? BAR.neutral}`} style={{ width: `${pct}%` }} />
       </div>
       <p className="text-muted-foreground block text-xs">
-        All money collected through Paystack so far, against the sole-proprietor limit.
+        All money collected by card so far, against the sole-proprietor limit.
         {tone !== "neutral" ? " Plan the move to a company account before the limit." : ""}
       </p>
     </section>

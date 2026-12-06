@@ -13,6 +13,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const childRoutes = {
   home: "/dashboard",
   child: (userId: string) => `/dashboard/children/${encodeURIComponent(userId)}`,
+  /** The child's topic map for one course, read-only. */
+  topics: (userId: string, courseId: string) => `/dashboard/children/${encodeURIComponent(userId)}/topics/${encodeURIComponent(courseId)}`,
 };
 
 /**

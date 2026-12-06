@@ -2,7 +2,8 @@
  * /dashboard/admin/money/fees/[id]: one parent fee invoice
  * (contracts/admin.md 4.3, adminGetFeeInvoice): lines, the payments
  * allocated to it, refunds, payments recorded outside Nexa, and its audit.
- * Actions: change the due date, mark paid outside Nexa and void.
+ * Actions: change the due date, mark paid outside Nexa, void, and refund
+ * what was paid by card (admin.refund).
  */
 
 import Link from "next/link";
@@ -12,7 +13,7 @@ import { VoidOffsitePayment } from "@/components/admin/money/invoice-actions";
 import { AdminFrame } from "@/components/admin/admin-frame";
 import { AuditTimeline, toAuditEntry } from "@/components/admin/audit-timeline";
 import { MiniTable } from "@/components/admin/mini-table";
-import { FeeInvoiceActions } from "@/components/admin/money/money-actions";
+import { FeeInvoiceActions, RefundFee } from "@/components/admin/money/money-actions";
 import { Chip, Day, PersonLink, Rand, WsLink } from "@/components/admin/money/money-bits";
 import { FEE_INVOICE_STATUS, PAYMENT_STATUS, REFUND_STATUS } from "@/components/admin/money/money-labels";
 import { CopyId, JsonPane } from "@/components/admin/raw";
@@ -47,7 +48,12 @@ export default async function FeeInvoicePage({ params }: { params: Promise<{ id:
       title={inv.number}
       status={<Chip table={FEE_INVOICE_STATUS} value={inv.status} />}
       description={<CopyId id={inv.id} label="invoice id" />}
-      actions={perms.money ? <FeeInvoiceActions inv={{ id: inv.id, number: inv.number, status: inv.status, totalCents: inv.totalCents, paidCents: paidOnline + paidOffsite, dueAt: inv.dueAt }} /> : null}
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          {perms.money ? <FeeInvoiceActions inv={{ id: inv.id, number: inv.number, status: inv.status, totalCents: inv.totalCents, paidCents: paidOnline + paidOffsite, dueAt: inv.dueAt }} /> : null}
+          {perms.refund && (inv.status === "PAID" || inv.status === "PARTIALLY_REFUNDED") ? <RefundFee inv={{ id: inv.id, number: inv.number, refundableCents: Math.max(0, paidOnline - inv.refundedCents) }} /> : null}
+        </div>
+      }
     >
       <div className="grid gap-6 lg:grid-cols-2">
         <PageSection title="Invoice">

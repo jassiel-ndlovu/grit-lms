@@ -124,6 +124,9 @@ export default async function ChildPage({ params }: { params: Promise<{ userId: 
                             </span>
                           </div>
                           <ProgressBar label="Lessons completed" value={c.progress.percent} valueText={`${c.progress.done} of ${c.progress.total}`} />
+                          <Link className="text-xs font-medium hover:underline" href={childRoutes.topics(userId, c.id)}>
+                            Topics
+                          </Link>
                         </div>
                       </Card>
                     </li>

@@ -11,7 +11,9 @@ import { adminListPayoutRecoveries } from "@/features/admin/billing-queries";
 import { requireAdminBillingPage } from "@/features/courses/billing-page";
 import { AdminBillingFrame, adminBillingRoutes } from "@/features/courses/components/admin-billing";
 import { RecoveryTable } from "@/features/courses/components/admin-recoveries";
-import { FeeRefundButton } from "@/features/courses/components/admin-recovery-dialogs";
+import { adminRoutes } from "@/components/admin/routes";
+import { withFilters } from "@/components/admin/url-state";
+import { Button } from "@/components/ui/button";
 import { RECOVERY_CHIP, RECOVERY_STATUSES, parseRecoveryStatus } from "@/features/courses/lib/recovery-ui";
 
 export const metadata = { title: "Recoveries · Billing admin" };
@@ -41,10 +43,14 @@ export default async function AdminRecoveriesPage({ searchParams }: PageProps) {
             </Link>
           ))}
         </nav>
-        {canRefund ? <FeeRefundButton /> : null}
+        {canRefund ? (
+          <Button asChild size="sm" variant="outline">
+            <Link href={withFilters(adminRoutes.fees, {}, { status: "PAID" })}>Refund a fee invoice</Link>
+          </Button>
+        ) : null}
       </div>
       <p className="text-muted-foreground text-sm">
-        A payee gets a notice of deduction when Paystack processes the refund. From 7 days later, at most half of each
+        A payee gets a notice of deduction when the card refund goes through. From 7 days later, at most half of each
         payout goes to what they owe; after 60 days with nothing recovered they&apos;re emailed a card invoice.
       </p>
       <RecoveryTable items={items} ctx={ctx} canOverride={canRefund} now={new Date().toISOString()} filtered={status != null} />

@@ -9,7 +9,7 @@
  */
 
 import * as React from "react";
-import { Ban, CalendarClock, HandCoins, Lock, LockOpen, RotateCw, Tag } from "lucide-react";
+import { Ban, CalendarClock, HandCoins, Lock, LockOpen, RotateCcw, RotateCw, Tag } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -23,10 +23,12 @@ import {
   adminRetryProviderEvent,
   adminVoidFeeInvoice,
 } from "@/features/admin/console/money-actions";
+import { adminRefundFeeInvoice } from "@/features/admin/billing-actions";
 import { formatRand } from "@/features/courses/lib/billing-ui";
 
 import { ActionDialog } from "../action-dialog";
-import { actionOutcome } from "../action-result";
+import { actionOutcome, splitServerError } from "../action-result";
+import { toActionPreview } from "../team/team-labels";
 import { FILTER_SELECT } from "../filter-bar";
 import { randToCents } from "./money-labels";
 
@@ -64,6 +66,49 @@ export function FeeInvoiceActions({ inv }: { inv: FeeInvoiceFacts }) {
       <MarkFeePaid inv={inv} />
       <VoidFee inv={inv} />
     </div>
+  );
+}
+
+/**
+ * Refund a paid fee invoice by card, all of it or part (billing.md section
+ * 4, adminRefundFeeInvoice). The preview comes from A's dry run; above the
+ * refund threshold it waits for a second admin. The payee's share is taken
+ * from later payouts after a notice. Can't be undone.
+ */
+export function RefundFee({ inv }: { inv: { id: string; number: string; refundableCents: number } }) {
+  const [amount, setAmount] = React.useState("");
+  const cents = amount.trim() === "" ? undefined : randToCents(amount);
+  const input = (reason: string, confirm?: string) => ({ invoiceId: inv.id, ...(cents != null ? { amountCents: cents } : {}), reason, ...(confirm ? { confirm } : {}) });
+  if (inv.refundableCents <= 0) return null;
+  return (
+    <ActionDialog
+      trigger={
+        <Button type="button" size="sm" variant="outline">
+          <RotateCcw aria-hidden className="size-4" /> Refund
+        </Button>
+      }
+      destructive
+      title={`Refund ${inv.number}`}
+      description={`Only after an investigation. The money goes back to the card that paid, and the payee's share is taken from their later payouts after a notice of deduction. Up to ${formatRand(inv.refundableCents)} can be refunded.`}
+      submitLabel="Refund"
+      previewKey={amount}
+      fields={
+        <Field id="fee-refund" label="Amount (R, leave empty for everything refundable)">
+          <Input id="fee-refund" inputMode="decimal" className="w-40" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        </Field>
+      }
+      loadPreview={async () => {
+        if (cents === null) return { error: "Enter an amount in rand, for example 250 or 99,50." };
+        if (cents != null && cents > inv.refundableCents) return { error: `At most ${formatRand(inv.refundableCents)} can be refunded.` };
+        const r = await adminRefundFeeInvoice({ ...input("Preview only"), dryRun: true });
+        if (!r) return { error: "We couldn't reach the server." };
+        if (r.serverError) return { error: splitServerError(r.serverError).message };
+        const d = r.data as { preview?: Parameters<typeof toActionPreview>[0] } | undefined;
+        const p = toActionPreview(d?.preview);
+        return { ...p, undoable: false, undoHint: "A refund can't be taken back." };
+      }}
+      run={async (reason, confirm) => actionOutcome(await adminRefundFeeInvoice(input(reason, confirm)), `Refund of ${formatRand(cents ?? inv.refundableCents)} sent to the card.`)}
+    />
   );
 }
 

@@ -3,46 +3,39 @@
 /**
  * "Finish setting up" on the home page (a/ux/01, section 4) for whoever
  * runs a workspace in its trial. What's done comes from the server; the ×
- * hides it in this browser (A's dismissOnboarding isn't built yet). It goes
+ * hides it for the workspace (dismissOnboarding), on every device. It goes
  * away by itself once everything is done.
  */
 
 import * as React from "react";
 import Link from "next/link";
 import { Check, X } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { TonePanel } from "@/components/ui/nexus";
 import { ProgressBar } from "@/components/ui/progress-bar";
+import { dismissOnboarding } from "@/features/workspaces/actions";
 
 import { stepHref, type OnboardingStep } from "../lib/onboarding-ui";
 
 type Item = { key: OnboardingStep; label: string; done: boolean };
 
-const ACTION: Record<OnboardingStep, string> = { business: "Name", course: "Create", students: "Add", payouts: "Connect" };
+const ACTION: Record<OnboardingStep, string> = { business: "Name", subjects: "Choose", course: "Create", students: "Add", payouts: "Connect" };
 
-export function SetupChecklist({ workspaceId, items }: { workspaceId: string; items: Item[] }) {
-  const key = `nexa.setup.dismissed.${workspaceId}`;
-  // Hidden until read, so it never flashes for someone who closed it.
-  const [hidden, setHidden] = React.useState(true);
-  React.useEffect(() => {
-    try {
-      setHidden(window.localStorage.getItem(key) === "1");
-    } catch {
-      setHidden(false);
-    }
-  }, [key]);
-
+// workspaceId stays in the props for the home page's call; the server already scopes the list to it.
+export function SetupChecklist({ items }: { workspaceId: string; items: Item[] }) {
+  const [hidden, setHidden] = React.useState(false);
   const done = items.filter((i) => i.done).length;
   if (hidden || done === items.length) return null;
 
-  function dismiss() {
-    try {
-      window.localStorage.setItem(key, "1");
-    } catch {
-      // Private mode: it just comes back next visit.
-    }
+  async function dismiss() {
     setHidden(true);
+    const res = await dismissOnboarding({ dismissed: true });
+    if (!res?.data) {
+      setHidden(false);
+      toast.error("We couldn't hide the list. Try again.");
+    }
   }
 
   return (
@@ -57,7 +50,7 @@ export function SetupChecklist({ workspaceId, items }: { workspaceId: string; it
           </p>
           <ProgressBar label="Setup" value={done} max={items.length} valueText={`${done} of ${items.length} done`} className="mt-2 w-40" />
         </div>
-        <Button variant="ghost" size="icon" className="size-8" onClick={dismiss} aria-label="Hide the setup list">
+        <Button variant="ghost" size="icon" className="size-8" onClick={() => void dismiss()} aria-label="Hide the setup list">
           <X aria-hidden className="size-4" />
         </Button>
       </div>

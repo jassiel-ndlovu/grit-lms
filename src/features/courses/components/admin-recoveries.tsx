@@ -84,7 +84,7 @@ export function RecoveryTable({
                   </td>
                   <td className="py-2 pr-3">
                     {r.status === "AWAITING_REFUND" ? (
-                      <span className="text-muted-foreground">7 days after Paystack refunds</span>
+                      <span className="text-muted-foreground">7 days after the card refund</span>
                     ) : r.status !== "ACTIVE" ? (
                       <span className="text-muted-foreground">{r.closedAt ? `Closed ${day(r.closedAt)}` : "—"}</span>
                     ) : r.deductFrom ? (

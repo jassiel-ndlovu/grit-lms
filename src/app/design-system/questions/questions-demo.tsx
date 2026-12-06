@@ -25,6 +25,12 @@ const SAMPLES: RendererQuestion[] = [
   },
   {
     ...BASE,
+    id: "q-short",
+    type: "SHORT_ANSWER",
+    question: "Simplify $\\frac{2}{4}$. Use **Insert maths** if it helps.",
+  },
+  {
+    ...BASE,
     id: "q-maths",
     type: "MATH_EXPRESSION",
     question: "Factorise $x^2 + 3x$.",

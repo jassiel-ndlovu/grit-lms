@@ -22,6 +22,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  ArrowRight,
   FileUp,
   Loader2,
   Paperclip,
@@ -72,6 +73,8 @@ export interface EntryGradingFormProps {
     feedback: string;
     sections: EntryGradingFormSection[];
   };
+  /** The next piece of work to mark, for "Save and next" (as test marking). */
+  next?: { href: string; name: string } | null;
 }
 
 function blank(outOf: number): EntryGradingFormSection {
@@ -84,6 +87,7 @@ export function EntryGradingForm({
   studentName,
   totalPointsDefault,
   defaultValues,
+  next = null,
 }: EntryGradingFormProps) {
   const router = useRouter();
   const [pending, setPending] = React.useState(false);
@@ -198,7 +202,7 @@ export function EntryGradingForm({
     );
   }
 
-  async function onSave() {
+  async function onSave(goNext = false) {
     if (outOf <= 0) {
       toast.error("The total marks must be more than 0.");
       return;
@@ -263,8 +267,13 @@ export function EntryGradingForm({
         return;
       }
       draft.clear();
-      toast.success("Saved. The student can see the mark now.");
-      router.refresh();
+      if (goNext && next) {
+        toast.success(`Saved. Now ${next.name}.`);
+        router.push(next.href);
+      } else {
+        toast.success("Saved. The student can see the mark now.");
+        router.refresh();
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "We couldn't save the mark. Check your connection and try again.");
     } finally {
@@ -275,7 +284,13 @@ export function EntryGradingForm({
   const pct = outOf > 0 ? Math.round((score / outOf) * 100) : 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" onKeyDown={(e) => {
+        // Ctrl or ⌘ with Enter, anywhere in the form (marking-flow.ts).
+        if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.altKey && !pending) {
+          e.preventDefault();
+          void onSave(true);
+        }
+      }}>
       <RestoreDraftBanner draft={draft} onRestore={restoreDraft} what="this grade" />
       <Card className="p-6">
         <div className="flex items-baseline justify-between gap-3">
@@ -514,9 +529,10 @@ export function EntryGradingForm({
         <DraftStatus draft={draft} />
         <SaveProgressButton draft={draft} />
         <Button
-          onClick={onSave}
+          variant={next ? "outline" : "default"}
+          onClick={() => void onSave(false)}
           disabled={pending || uploadingIdx.size > 0}
-          className="bg-brand-terracotta text-brand-terracotta-foreground hover:opacity-90"
+          className={next ? undefined : "bg-brand-terracotta text-brand-terracotta-foreground hover:opacity-90"}
         >
           {pending ? (
             <Loader2 className="mr-2 size-4 animate-spin" />
@@ -525,6 +541,20 @@ export function EntryGradingForm({
           )}
           Save and share mark
         </Button>
+        {next ? (
+          <Button
+            onClick={() => void onSave(true)}
+            disabled={pending || uploadingIdx.size > 0}
+            className="bg-brand-terracotta text-brand-terracotta-foreground hover:opacity-90"
+            title="Ctrl+Enter"
+          >
+            Save and next
+            <ArrowRight aria-hidden className="ml-2 size-4" />
+          </Button>
+        ) : null}
+        <p className="text-muted-foreground basis-full text-right text-xs">
+          Ctrl+Enter {next ? `saves and opens ${next.name}` : "saves"}.
+        </p>
       </div>
     </div>
   );

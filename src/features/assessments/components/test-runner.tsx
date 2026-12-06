@@ -447,12 +447,21 @@ export function TestRunner({
     [preview],
   );
 
+  /**
+   * The step last asked for. Moves made while a save is still running count
+   * from here, so pressing Alt+↓ twice moves two questions, not one.
+   */
+  const wantIdxRef = React.useRef(0);
+
   /** Save, then show step `i`, optionally scrolled to one of its parts. */
   const goTo = React.useCallback(
     async (i: number, targetId?: string) => {
       if (i < 0 || i >= questions.length) return;
+      wantIdxRef.current = i;
       // Flush first so the student never loses what they just typed.
       await saveNow();
+      // A later move may have come in during the save; it wins.
+      if (wantIdxRef.current !== i) return;
       setCurrentIdx(i);
       requestAnimationFrame(() => {
         const el = targetId ? document.getElementById(questionAnchor(targetId)) : null;
@@ -480,14 +489,14 @@ export function TestRunner({
       const k = runnerKey(e);
       if (!k || submitting) return;
       e.preventDefault();
-      if (k === "next") void goTo(currentIdx + 1);
-      else if (k === "prev") void goTo(currentIdx - 1);
+      if (k === "next") void goTo(Math.min(wantIdxRef.current + 1, questions.length - 1));
+      else if (k === "prev") void goTo(Math.max(wantIdxRef.current - 1, 0));
       else if (k === "flag") toggleFlag();
       else if (k === "save" && !preview) void saveNow();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [goTo, currentIdx, toggleFlag, saveNow, submitting, preview]);
+  }, [goTo, questions.length, toggleFlag, saveNow, submitting, preview]);
 
   if (!current) {
     return (

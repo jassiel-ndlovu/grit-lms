@@ -19,6 +19,8 @@ export type FeeList = Awaited<ReturnType<typeof listFeeInvoices>>;
 export type FeeFilter = (typeof FEE_FILTERS)[number]["key"];
 
 export const FEES_PATH = "/dashboard/fees";
+/** One fee's page (getFeeInvoice). */
+export const feeHref = (id: string) => `${FEES_PATH}/${encodeURIComponent(id)}`;
 
 export function feesHref(p: { status?: FeeFilter; courseId?: string | null; cursor?: string | null }): string {
   const q = new URLSearchParams();
@@ -127,11 +129,12 @@ export function FeesTable({
   return (
     <div className="space-y-4">
       <div className="relative overflow-x-auto">
-        <table className="w-full min-w-[44rem] text-sm">
+        <table className="w-full min-w-[52rem] text-sm">
           <thead className="text-muted-foreground border-border border-b text-left text-xs">
             <tr>
               <th className="py-2 pr-3 font-medium">Student</th>
               <th className="py-2 pr-3 font-medium">Number</th>
+              <th className="py-2 pr-3 font-medium">Course</th>
               <th className="py-2 pr-3 font-medium">Paid to</th>
               <th className="py-2 pr-3 text-right font-medium">Fee</th>
               <th className="py-2 pr-3 font-medium">Due</th>
@@ -146,8 +149,23 @@ export function FeesTable({
               const chip = feeChip(f.status, f.paidVia, dayIn(f.dueAt, ctx), today);
               return (
                 <tr key={f.id}>
-                  <td className="text-foreground py-2 pr-3">{f.learnerName || "—"}</td>
-                  <td className="py-2 pr-3 tabular-nums">{f.number}</td>
+                  <td className="text-foreground py-2 pr-3">
+                    {f.learnerId && f.learnerName ? (
+                      <Link className="hover:underline" href={`/dashboard/students/${encodeURIComponent(f.learnerId)}`}>
+                        {f.learnerName}
+                      </Link>
+                    ) : (
+                      f.learnerName || "—"
+                    )}
+                  </td>
+                  <td className="py-2 pr-3 tabular-nums">
+                    <Link className="font-medium hover:underline" href={feeHref(f.id)}>
+                      {f.number}
+                    </Link>
+                  </td>
+                  <td className="text-muted-foreground max-w-[14rem] truncate py-2 pr-3" title={f.courseNames.join(", ")}>
+                    {f.courseNames.length ? f.courseNames.join(", ") : "—"}
+                  </td>
                   <td className="text-muted-foreground py-2 pr-3">{f.payeeName}</td>
                   <td className="py-2 pr-3 text-right tabular-nums">{formatRand(f.totalCents)}</td>
                   <td className="py-2 pr-3">{formatDate(new Date(f.dueAt), ctx, { day: "numeric", month: "short" })}</td>

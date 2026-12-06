@@ -279,7 +279,7 @@ function OffsiteForm({ invoice, onDone }: { invoice: { id: string; number: strin
   return (
     <NoteForm
       title={`Mark ${invoice.number} paid off-site`}
-      body="For money received outside Paystack, such as an EFT to Nexa's account."
+      body="For money received outside online card payments, such as an EFT to Nexa's account."
       button="Mark paid"
       onDone={onDone}
       run={async (note) => {
@@ -343,7 +343,7 @@ function RefundForm({ payment, onDone }: { payment: { paymentId: string; refunda
   return (
     <NoteForm
       title="Refund this payment"
-      body={`Paystack returns the money to the card. Up to ${formatRand(payment.refundableCents)} can be refunded. Refunds can't be undone.`}
+      body={`The money goes back to the card that paid. Up to ${formatRand(payment.refundableCents)} can be refunded. Refunds can't be undone.`}
       button="Refund"
       noteLabel="Reason"
       destructive
@@ -353,7 +353,7 @@ function RefundForm({ payment, onDone }: { payment: { paymentId: string; refunda
         if ("error" in r) return r;
         const whole = r.cents === payment.refundableCents;
         const res = await adminRefundPayment({ paymentId: payment.paymentId, ...(whole ? {} : { amountCents: r.cents }), reason: note });
-        return outcome(res, `Refund of ${formatRand(r.cents)} sent to Paystack.`);
+        return outcome(res, `Refund of ${formatRand(r.cents)} sent to the card.`);
       }}
     >
       <div className="space-y-1.5">
