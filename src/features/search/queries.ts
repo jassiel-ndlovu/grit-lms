@@ -20,7 +20,9 @@ import "server-only";
 import type { Session } from "@/lib/auth";
 
 import { prisma } from "@/lib/db";
-import { enrolledStudent, openEnrollmentCount, ownerTutor, taughtByUser, tutorOf } from "@/features/courses/lib/tenancy-where";
+import { enrolledStudent, openEnrollmentCount, ownerTutor, tutorOf } from "@/features/courses/lib/tenancy-where";
+import { getCourseScope } from "@/features/courses/course-access";
+import { manageableBy } from "@/features/courses/lib/course-access";
 
 import type { SearchGroup, SearchHit } from "./schemas";
 import { assignmentRoutes } from "@/features/assignments/routes";
@@ -149,8 +151,9 @@ async function searchAsStudent(email: string, q: string): Promise<SearchGroup[]>
 /* ------------------------------------------------------------------------- */
 
 async function searchAsTutor(userId: string, q: string): Promise<SearchGroup[]> {
-  // Courses the user teaches through CourseStaff, Tutor row or not.
-  const owned = taughtByUser(userId);
+  // Courses the user may open: an owner or admin sees every course in the
+  // workspace, a branch role its branches, anyone else what they teach.
+  const owned = manageableBy(await getCourseScope(userId, "content.view"));
 
   const [courses, lessons, tests, assignments, events] = await Promise.all([
     prisma.course.findMany({

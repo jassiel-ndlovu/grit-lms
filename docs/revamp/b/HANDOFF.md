@@ -3,11 +3,34 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
-## 2026-12-06 Backlog saved, `revamp/b-backlog-notes`
+## 2026-12-06 Backlog saved, and demo work on fees, setup and learning, `revamp/b-backlog-notes`
 
 #297 (the admin console) is merged. Every open item from the entries below
-is now in `docs/revamp/b/BACKLOG.md`, for when the work is picked up again.
-Docs only.
+is now in `docs/revamp/b/BACKLOG.md`. Then, for the owner's demo, the
+fees, workspace setup and learning items that don't need A. No migration,
+env vars or packages.
+
+Done:
+- **Fees:** adult students allowed to see their own fees get the Fees link
+  (`payer` on a nav link: fees.pay or `learner.paymentVisible`). Admins
+  refund a fee invoice from its console page (`RefundFee`, previewed through
+  A's dry run of `adminRefundFeeInvoice`); Recoveries links to paid fee
+  invoices instead of asking for an id. Billing copy no longer names the
+  payment provider.
+- **Learning:** a parent's read-only topic map per course
+  (`/dashboard/children/[userId]/topics/[courseId]`, linked from each course
+  on the child page); in the test runner, moves made during a save count
+  from the last one asked for; assignment marking has Save and next,
+  Ctrl+Enter and "Marked n of m" (the test marking helpers in
+  `marking-flow.ts`); search finds every course the user may open
+  (`manageableBy(getCourseScope(userId, "content.view"))`).
+
+Not done:
+- Showing the tutor a student's runner flags needs a new column on
+  TestSubmission. The change was held for the owner's OK.
+
+Blocked on the other agent (asked 2026-12-06): see BACKLOG.md, "Waiting
+on A", under Fees and payouts, Workspace setup and Learning pages.
 
 ## 2026-12-05 Nexa admin console, batches 1 to 6 and money actions, `revamp/b-admin-console`
 

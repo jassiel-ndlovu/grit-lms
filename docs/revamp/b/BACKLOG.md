@@ -24,52 +24,55 @@ entry named in brackets has the background.
 
 ## Learning pages
 
-- Assignment marking keeps its own flow; it has only the saving indicator,
-  not the shared marking layout. [2026-11-24 Nexus UI]
-- Parents don't get the topic map or the class page. [2026-11-24 Nexus UI]
-- Support staff and executives have no read-only course pages
-  (`content.view`); they only read the gradebook. [2026-11-23 roles]
-- Search covers only the courses a user teaches (`searchAsTutor`), not
-  every course an owner can see. [2026-11-21 owner course access]
-- Maths in students' short answers. It needs a decision on how a maths
-  answer is stored and compared; raised with the owner. [2026-11-20 maths
-  input]
-- Test runner: question flags are per browser (showing them to the tutor
-  needs a field on the submission), and pressing Alt+↓ twice during a save
-  moves one question. [2026-11-20 test runner]
-- Pro lockdown should hide the runner strip (`PageFrame type="runner"`
-  drops the header) once A adds a lockdown flag to tests. [2026-11-22 page
-  frame]
-- Move the assignment page off the events context, then ask A to retire
-  `/api/events` (it is still there). [2026-11-22 calendar]
-- Tutor messages for parents, once A's messaging is ready. [2026-11-20
-  parent child view]
+Done on 2026-12-06 (`revamp/b-backlog-notes`): parents see a child's topic
+map, Alt+↓ twice moves two questions, assignment marking has Save and next,
+Ctrl+Enter and how many are marked, and search finds every course an
+owner or admin can open, not only the ones they teach. Found already done: read-only courses
+for content.view, and the assignment page no longer uses the events
+context.
+
+- Search still chooses what to search by the old account role (student,
+  tutor, admin); staff without the tutor role get no results. [2026-11-21
+  owner course access]
+- Maths in students' short answers. Needs the owner's decision on how a
+  maths answer is stored and compared. [2026-11-20 maths input]
+- Show the tutor which questions a student flagged in the runner. Needs a
+  `flaggedQuestionIds` column on TestSubmission (B's schema, an additive
+  migration); the change was held for the owner's OK. [2026-11-20 test
+  runner]
+- Parents and the class page: the class page is the tutor's live class
+  tool, so there's nothing obvious to show a parent. Ask the owner what
+  they meant. [2026-11-24 Nexus UI]
+- Waiting on A (asked 2026-12-06): retiring `/api/events`, tutor-to-parent
+  messages, and a lockdown flag on tests.
 
 ## Fees and payouts
 
-- Limit a fee discount code to some courses (A's action has no courses
-  field), and apply a code to one student from their Fees tab
-  (`applyFeeDiscount`, not built by A). [2026-11-20 fee codes]
-- Owner screens for fee discount codes, if still missing. [2026-11-20 fees
-  pay]
-- An adult student with visible fees who also has a guardian can open the
-  Fees page but gets no sidebar link (no `fees.pay`). [2026-11-20 fees pay]
-- Pay a fee end to end on the Preview (a guardian test account and the
-  payment provider's test mode). [2026-11-20 fees pay]
-- Fees part 1 leftovers: course fee settings, the one-fee panel with void
-  of an off-site payment, and each fee's course and student link in the
-  table. Check what A has since added. [2026-11-20 fees]
-- Payouts: the tutors table can't name the tutor, "Recent payouts" has no
-  query, and changing the account doesn't ask for the password again.
-  [2026-11-20 payouts]
-- Refund form: admins type a fee invoice id; the console's fee invoice
-  search may now cover this. [2026-11-20 refund recovery]
+Done on 2026-12-06: adult students who see their own fees get the Fees
+link; admins refund a fee invoice from its console page (Recoveries links
+there); billing copy no longer names the payment provider. Found already
+done: owner screens for fee discount codes (`/dashboard/fees/discounts`).
+
+Waiting on A (asked 2026-12-06), then B adds the UI:
+- `listFeeInvoices` items with `learnerId` and `courseNames` (the Fees
+  table's course column and student link).
+- The tutor's name on `getPayoutSettings` accounts (the tutors table).
+- `getFeeInvoice`, for the one-fee panel with void of an off-site payment.
+- `listFeeSchedules`, for course fee settings.
+- A recent payouts read, for the Payouts page.
+- `courseIds` on fee discount codes, and `applyFeeDiscount` from a
+  student's Fees tab.
+- Whether changing the payout account asks for the password again.
+
+Still to do on the Preview: pay a fee end to end (a guardian test account
+and the payment provider's test mode).
 
 ## Workspace setup
 
-- The subjects and students steps, the web address on the business step,
-  and a real dismiss for the setup checklist, all waiting on A's actions.
-  [2026-11-20 onboarding]
+The students step is already built. Waiting on A (asked 2026-12-06): the
+web address (`slug` on `updateWorkspaceProfile`), `Workspace.subjects` for
+the subjects step, and `getOnboarding` / `dismissOnboarding` so hiding the
+setup list is saved per workspace.
 
 ## Look and finish
 
