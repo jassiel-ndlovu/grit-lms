@@ -29,6 +29,7 @@ import { Separator } from "@/components/ui/separator";
 import {
   getEntryByStudentAndSubmission,
   getSubmissionDetailById,
+  listEntriesForSubmission,
   submissionBelongsToTutor,
 } from "@/features/assignments/queries";
 import {
@@ -40,6 +41,8 @@ import { MemoFilesEditor } from "@/features/assignments/components/memo-files-ed
 import { DeleteEntryButton } from "@/features/assignments/components/delete-entry-button";
 import { assignmentRoutes } from "@/features/assignments/routes";
 import { getCourseScope } from "@/features/courses/course-access";
+import { latestPerStudent } from "@/features/assessments/lib/item-analysis";
+import { markingProgress, nextToMark } from "@/features/assessments/lib/marking-flow";
 import { schoolDateFormat } from "@/lib/datetime";
 
 interface PageProps {
@@ -89,10 +92,18 @@ export default async function StudentGradingPage({ params }: PageProps) {
     );
   }
 
-  const [submission, entry] = await Promise.all([
+  const [submission, entry, entries] = await Promise.all([
     getSubmissionDetailById(submissionId),
     getEntryByStudentAndSubmission(studentId, submissionId),
+    listEntriesForSubmission(submissionId),
   ]);
+  // How far the marker is and who is next, as on test marking. Late work
+  // still needs marking; work never handed in doesn't.
+  const scripts = latestPerStudent(entries)
+    .filter((e) => e.status !== "NOT_SUBMITTED")
+    .map((e) => ({ studentId: e.studentId, name: e.student.fullName, status: e.status === "LATE" ? "SUBMITTED" : e.status }));
+  const progress = markingProgress(scripts);
+  const after = nextToMark(scripts, studentId);
   if (!submission) notFound();
   if (!entry) {
     return (
@@ -156,6 +167,11 @@ export default async function StudentGradingPage({ params }: PageProps) {
           <PropertyList>
             <PropertyRow label="Due">{dateFmt.format(submission.dueDate)}</PropertyRow>
             <PropertyRow label="Marks">{submission.totalPoints}</PropertyRow>
+            {progress.total > 0 ? (
+              <PropertyRow label="Marked">
+                {progress.marked} of {progress.total}
+              </PropertyRow>
+            ) : null}
           </PropertyList>
         }
       />
@@ -212,6 +228,7 @@ export default async function StudentGradingPage({ params }: PageProps) {
             submissionId={submission.id}
             studentName={entry.student.fullName}
             totalPointsDefault={submissionTotal}
+            next={after ? { href: assignmentRoutes.student(submissionId, after.studentId), name: after.name } : null}
             defaultValues={{
               score: defaultScore,
               outOf: defaultOutOf,
