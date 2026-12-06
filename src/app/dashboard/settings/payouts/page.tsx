@@ -17,7 +17,10 @@ import { PropertyList, PropertyRow } from "@/components/ui/property-list";
 import { isBillingEnabled } from "@/features/billing/errors";
 import { PayoutConnect, PayoutModeSwitch } from "@/features/courses/components/payout-connect";
 import { PAYOUT_STATUS, accountLabel, payoutErrorMessage } from "@/features/courses/lib/payouts-ui";
-import { getPayoutSettings, listBanks } from "@/features/payments/fee-queries";
+import { formatRand } from "@/features/courses/lib/billing-ui";
+import { getPayoutSettings, listBanks, listRecentPayouts } from "@/features/payments/fee-queries";
+import { getUserPreferences } from "@/features/users/preferences";
+import { DEFAULT_TIME_ZONE, formatDate, resolveLocale } from "@/lib/datetime";
 import { can, getViewer } from "@/lib/viewer";
 
 export const metadata = { title: "Payouts" };
@@ -45,8 +48,9 @@ export default async function PayoutsPage() {
 
   let settings: Awaited<ReturnType<typeof getPayoutSettings>>;
   let banks: Awaited<ReturnType<typeof listBanks>>;
+  let recent: Awaited<ReturnType<typeof listRecentPayouts>>["items"] = [];
   try {
-    [settings, banks] = await Promise.all([getPayoutSettings(), listBanks()]);
+    [settings, banks, recent] = await Promise.all([getPayoutSettings(), listBanks(), listRecentPayouts().then((r) => r.items).catch(() => [])]);
   } catch (e) {
     const code = (e as { code?: string }).code;
     const message = (e as { message?: string }).message;
@@ -57,6 +61,8 @@ export default async function PayoutsPage() {
     );
   }
 
+  const prefs = await getUserPreferences(viewer.user.id);
+  const ctx = { timeZone: prefs.timeZone ?? DEFAULT_TIME_ZONE, locale: resolveLocale(prefs.preferredLanguage) };
   const perTutor = settings.payoutMode === "PER_TUTOR";
   const membershipId = viewer.membership && !viewer.membership.id.startsWith("legacy_") ? viewer.membership.id : null;
   const mine = perTutor
@@ -115,6 +121,7 @@ export default async function PayoutsPage() {
               <table className="w-full min-w-[32rem] text-sm">
                 <thead className="text-muted-foreground border-border border-b text-left text-xs">
                   <tr>
+                    <th className="py-2 pr-3 font-medium">Tutor</th>
                     <th className="py-2 pr-3 font-medium">Business name</th>
                     <th className="py-2 pr-3 font-medium">Account</th>
                     <th className="py-2 pr-3 font-medium">Holder</th>
@@ -124,7 +131,8 @@ export default async function PayoutsPage() {
                 <tbody className="divide-border divide-y">
                   {tutors.map((a) => (
                     <tr key={a.id}>
-                      <td className="text-foreground py-2 pr-3">{a.businessName}</td>
+                      <td className="text-foreground py-2 pr-3">{a.holderName ?? "—"}</td>
+                      <td className="py-2 pr-3">{a.businessName}</td>
                       <td className="py-2 pr-3 tabular-nums">{accountLabel(a)}</td>
                       <td className="py-2 pr-3">{a.accountName}</td>
                       <td className="py-2">
@@ -139,6 +147,77 @@ export default async function PayoutsPage() {
           <p className="text-muted-foreground text-xs">A course&apos;s fees go to its lead tutor&apos;s account; its fees can be sent once that account is connected.</p>
         </section>
       ) : null}
+
+      <RecentPayouts items={recent} ctx={ctx} names={perTutor && seesEveryone ? Object.fromEntries(settings.accounts.map((a) => [a.id, a.holderName ?? a.businessName])) : null} />
     </>,
+  );
+}
+
+const PAYOUT_STATE: Record<string, { label: string; tone: "info" | "success" | "neutral" | "warning" }> = {
+  ON_THE_WAY: { label: "On its way", tone: "info" },
+  PAID: { label: "Paid in", tone: "success" },
+  REFUNDED: { label: "Refunded", tone: "neutral" },
+  PARTIALLY_REFUNDED: { label: "Partly refunded", tone: "warning" },
+};
+
+/** The last 20 card payments and what reached the bank account from each (listRecentPayouts). */
+function RecentPayouts({
+  items,
+  ctx,
+  names,
+}: {
+  items: Awaited<ReturnType<typeof listRecentPayouts>>["items"];
+  ctx: { timeZone: string; locale: string };
+  /** Account names, when the table covers more than one account. */
+  names: Record<string, string> | null;
+}) {
+  const day = (iso: string) => formatDate(new Date(iso), ctx, { day: "numeric", month: "short" });
+  return (
+    <section aria-labelledby="recent-heading" className="space-y-3">
+      <h2 id="recent-heading" className="text-foreground text-sm font-semibold">
+        Recent payouts
+      </h2>
+      {items.length === 0 ? (
+        <p className="text-muted-foreground text-sm">No card payments yet. When a parent pays online, it shows here with what reaches the bank account.</p>
+      ) : (
+        <div className="relative overflow-x-auto">
+          <table className="w-full min-w-[40rem] text-sm">
+            <thead className="text-muted-foreground border-border border-b text-left text-xs">
+              <tr>
+                <th className="py-2 pr-3 font-medium">Paid</th>
+                {names ? <th className="py-2 pr-3 font-medium">Account</th> : null}
+                <th className="py-2 pr-3 font-medium">Fees</th>
+                <th className="py-2 pr-3 text-right font-medium">Parent paid</th>
+                <th className="py-2 pr-3 text-right font-medium">Card fee and Nexa&apos;s 2%</th>
+                <th className="py-2 pr-3 text-right font-medium">To the account</th>
+                <th className="py-2 font-medium">State</th>
+              </tr>
+            </thead>
+            <tbody className="divide-border divide-y">
+              {items.map((p) => {
+                const st = PAYOUT_STATE[p.status] ?? { label: p.status, tone: "neutral" as const };
+                return (
+                  <tr key={p.paymentId}>
+                    <td className="py-2 pr-3 whitespace-nowrap">{day(p.paidAt)}</td>
+                    {names ? <td className="py-2 pr-3">{names[p.payoutAccountId] ?? "—"}</td> : null}
+                    <td className="text-muted-foreground py-2 pr-3 tabular-nums">{p.invoiceNumbers.join(", ")}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">{formatRand(p.amountCents)}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums">
+                      {formatRand(p.feesCents)}
+                      {p.recoveredCents > 0 ? <span className="text-muted-foreground block text-xs">and {formatRand(p.recoveredCents)} for a refund</span> : null}
+                    </td>
+                    <td className="py-2 pr-3 text-right font-medium tabular-nums">{formatRand(p.payoutCents)}</td>
+                    <td className="py-2">
+                      <StatusChip tone={st.tone}>{st.label}</StatusChip>
+                      {p.status === "ON_THE_WAY" ? <span className="text-muted-foreground block text-xs">Expected {day(p.expectedOn)}</span> : null}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }

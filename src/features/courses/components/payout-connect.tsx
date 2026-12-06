@@ -42,6 +42,8 @@ export function PayoutConnect({
   const [accountNumber, setAccountNumber] = React.useState("");
   const [businessName, setBusinessName] = React.useState(defaultBusinessName);
   const [idNumber, setIdNumber] = React.useState("");
+  // Changing an account that's already connected asks for the password again (billing.md Draft 1.19).
+  const [password, setPassword] = React.useState("");
   const [holder, setHolder] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState<"check" | "connect" | null>(null);
@@ -57,6 +59,7 @@ export function PayoutConnect({
     if (!bankCode) return { error: "Choose the bank." };
     if (!digits) return { error: "Account numbers are 6 to 20 digits." };
     if (businessName.trim().length < 2) return { error: "Add the name parents will see on their statements." };
+    if (current && !password) return { error: "Enter your password to change the account." };
     return { bankCode, accountNumber: digits, businessName: businessName.trim(), ...(idNumber.trim() ? { idNumber: idNumber.trim() } : {}) };
   };
 
@@ -77,13 +80,14 @@ export function PayoutConnect({
     if ("error" in i) return setError(i.error ?? null);
     setError(null);
     setBusy("connect");
-    const res = await connectPayoutAccount(i);
+    const res = await connectPayoutAccount({ ...i, ...(current ? { password } : {}) });
     setBusy(null);
     if (!res?.data) return setError(res?.validationErrors ? "Check the details and try again." : payoutErrorMessage(res?.serverError));
     toast.success("Bank account added. Card payments for your fees are paid into it.");
     setEditing(false);
     setHolder(null);
     setAccountNumber("");
+    setPassword("");
     router.refresh();
   }
 
@@ -134,6 +138,13 @@ export function PayoutConnect({
         <Input id={`${ids}-id`} inputMode="numeric" autoComplete="off" value={idNumber} onChange={(e) => edit(setIdNumber)(e.target.value)} className="w-56" />
         <p className="text-muted-foreground text-xs">Only if the bank can&apos;t check the account without it.</p>
       </div>
+      {current ? (
+        <div className="space-y-1.5">
+          <Label htmlFor={`${ids}-pw`}>Your password</Label>
+          <Input id={`${ids}-pw`} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-56" />
+          <p className="text-muted-foreground text-xs">Payments will go to the new account, so we check it&apos;s you.</p>
+        </div>
+      ) : null}
 
       {error ? (
         <p role="alert" className="text-destructive text-sm">
