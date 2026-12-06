@@ -19,7 +19,7 @@ import { prisma } from "@/lib/db";
 import { applyFeeDiscountFor, createFeeDiscountCode as createFeeDiscountCodeFor, deactivateFeeDiscountCode as deactivateFeeDiscountCodeFor } from "./fee-discounts";
 import * as fees from "./fees";
 import { refuseWhileImpersonating } from "@/features/admin/console/impersonation";
-import { checkPassword } from "@/features/auth/email-change";
+import { assertPasswordAgain } from "./reauth";
 
 async function staff(permission?: Parameters<typeof can>[1]) {
   assertBillingEnabled();
@@ -114,15 +114,6 @@ export const connectPayoutAccount = viewerActionClient
     if (existing) await assertPasswordAgain(viewer.user.id, password);
     return done(await fees.connectPayoutAccount(actorOf(viewer), { ...account, workspaceId, membershipId, contactEmail: viewer.user.email }));
   });
-
-/** The same password check as changing an email address (features/auth/email-change.ts). */
-async function assertPasswordAgain(userId: string, password: string | undefined) {
-  const hasPassword = !!(await prisma.account.findFirst({ where: { userId, providerId: "credential", password: { not: null } }, select: { id: true } }))
-    || !!(await prisma.user.findUnique({ where: { id: userId }, select: { password: true } }))?.password;
-  if (!hasPassword) throw new BillingError("REAUTH_REQUIRED", "Your account has no password yet. Set one with \"Forgot password\" on the sign-in page, then change the bank account.");
-  if (!password) throw new BillingError("REAUTH_REQUIRED", "Enter your password to change the bank account.");
-  if (!(await checkPassword(userId, password))) throw new BillingError("REAUTH_REQUIRED", "That password isn't right.");
-}
 
 export const upsertFeeSchedule = viewerActionClient
   .schema(z.object({

@@ -15,10 +15,13 @@ B (admin console UI session) asked for the server side of its fees, payouts and 
 - `updateWorkspaceProfile` takes `slug` (format, reserved words, unique) and `subjects`; new `getOnboarding()` and `dismissOnboarding()`.
 - **Migration** `54_fees_setup`, additive: `DiscountCode.courseIds`, `Workspace.subjects`, `Workspace.onboardingDismissedAt`.
 - Checks: `check-payments` (course-limited discount shares, payout dates and status) and `check-whitelabel` (slug and subjects).
+- **Tested on Preview (6 Dec, owner's OK):** a tsx harness ran every new read on the Brightside demo (reads only) and Ubuntu seed workspaces, and every new action on Ubuntu seed: slug rules, subjects, dismiss and show, a physics-only code at checkout and through `applyFeeDiscount`, and the password re-check's refusals (the seed password isn't on this machine, so the success path is the existing email-change check). 43 of 43 passed; every write was undone (test code deleted, invoice INV-SEED-U-004 and the workspace restored), audit rows stay.
 
 **Next:** production `migrate deploy` of 54 after the owner's OK, with a Neon backup branch (check for a free slot first).
 
-**Not done, the owner's call:** retiring `/api/events`, tutor-to-parent messaging, a test lockdown flag (B's items 11 to 13). Not built either: the owner email when payout details change (a/ux/04 proposed it with the re-auth).
+**Retired:** `/api/events` (owner's OK, 6 Dec). Nothing called it; the old assignment editor it served is now a redirect.
+
+**Held by the owner (6 Dec):** tutor-to-parent messaging and a test lockdown flag (B's items 12 and 13). Not built either: the owner email when payout details change (a/ux/04 proposed it with the re-auth).
 
 **Blocked on the other agent:** nothing. B wires the new calls in.
 
