@@ -45,12 +45,13 @@ test lockdown comes later; comparing maths answers by value comes later;
 the parents' class page item is dropped.
 
 Checked on the Preview: the fees, payouts, setup, marking and search
-pages as the Brightside owner, and the topic map as a parent. Nothing was
-saved.
+pages as the Brightside owner; the topic map as a parent; the setup list
+on Thandi's trial; and, in Lerato's Trigonometry attempt, Alt+↓ twice
+(question 1 to 3) and Insert maths in the essay (removed again after).
+Short answer Insert maths was checked on `/design-system/questions`; no
+seeded test has a short answer.
 
-Not done: the runner keys and short answer maths on the Preview (starting
-a test saves an attempt), the setup list on a trial workspace, and paying
-a fee end to end.
+Not done (owner: later): paying a fee end to end, and Hide the setup list.
 
 ## 2026-12-05 Nexa admin console, batches 1 to 6 and money actions, `revamp/b-admin-console`
 

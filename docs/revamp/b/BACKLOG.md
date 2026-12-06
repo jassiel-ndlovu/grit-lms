@@ -61,14 +61,17 @@ Done on 2026-12-06, the last part on A's #305 (`revamp/a-fees-setup-server`):
 - Payouts names each tutor's account, lists recent payouts, and asks for
   the password to change an account.
 
-Still to do on the Preview: pay a fee end to end (a guardian test account
-and the payment provider's test mode).
+Still to do on the Preview (owner: later): pay a fee end to end, as a
+parent with the payment provider's test card.
 
 ## Workspace setup
 
 Done on 2026-12-06 on A's #305: the web address on the business step, an
 optional subjects step, and the home page's setup list saved as hidden for
-the workspace.
+the workspace. The list shows on a trial workspace (checked as Thandi).
+
+Still to do on the Preview (owner: later): "Hide the setup list" on a
+trial workspace, and that it stays hidden after a reload.
 
 ## Look and finish
 
