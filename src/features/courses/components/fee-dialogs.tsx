@@ -21,7 +21,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { issueInvoice, markInvoicePaidOffsite, voidInvoice } from "@/features/payments/fee-actions";
+import { issueInvoice, markInvoicePaidOffsite, voidInvoice, voidOffsitePayment } from "@/features/payments/fee-actions";
 
 import { noteProblem, parseRandToCents } from "../lib/admin-billing-ui";
 import { formatRand } from "../lib/billing-ui";
@@ -331,6 +331,75 @@ function VoidForm({ fee, onDone }: { fee: Fee; onDone: () => void }) {
         <Button type="submit" variant="destructive" disabled={busy}>
           {busy ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
           Cancel fee
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+/* ── Undo a cash or transfer payment ─────────────────────────────────── */
+
+/** On a fee's page: take back a payment recorded as cash or transfer (voidOffsitePayment). */
+export function VoidOffsiteButton({ payment }: { payment: { id: string; amountCents: number; feeNumber: string } }) {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <>
+      <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(true)}>
+        Undo…
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>{open ? <VoidOffsiteForm payment={payment} onDone={() => setOpen(false)} /> : null}</DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function VoidOffsiteForm({ payment, onDone }: { payment: { id: string; amountCents: number; feeNumber: string }; onDone: () => void }) {
+  const router = useRouter();
+  const ids = React.useId();
+  const [reason, setReason] = React.useState("");
+  const [error, setError] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const problem = noteProblem(reason);
+    if (problem) return setError(problem.replace("Add a note", "Add a reason").replace("it goes in the audit log", "it's kept with the fee"));
+    setBusy(true);
+    setError(null);
+    const res = await voidOffsitePayment({ offsitePaymentId: payment.id, reason: reason.trim() });
+    setBusy(false);
+    if (!res?.data) return setError(failed(res));
+    toast.success("Payment undone.");
+    onDone();
+    router.refresh();
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4" noValidate>
+      <DialogHeader>
+        <DialogTitle>Undo a {formatRand(payment.amountCents)} payment</DialogTitle>
+        <DialogDescription>
+          For a payment recorded by mistake on {payment.feeNumber}. The fee is owed again, and the parent can pay it. The payment stays in the
+          fee&apos;s history, marked undone.
+        </DialogDescription>
+      </DialogHeader>
+      <div className="space-y-1.5">
+        <Label htmlFor={`${ids}-reason`}>Reason</Label>
+        <Textarea id={`${ids}-reason`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={2} />
+      </div>
+      {error ? (
+        <p role="alert" className="text-destructive text-sm">
+          {error}
+        </p>
+      ) : null}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onDone} disabled={busy}>
+          Keep it
+        </Button>
+        <Button type="submit" variant="destructive" disabled={busy}>
+          {busy ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
+          Undo payment
         </Button>
       </DialogFooter>
     </form>

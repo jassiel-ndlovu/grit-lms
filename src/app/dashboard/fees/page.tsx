@@ -13,7 +13,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
-import { Receipt, Tag } from "lucide-react";
+import { Receipt, Settings2, Tag } from "lucide-react";
 
 import { PageFrame, PageTitle } from "@/components/shell/page-frame";
 import { isBillingEnabled } from "@/features/billing/errors";
@@ -62,6 +62,12 @@ export default async function FeesPage({ searchParams }: PageProps) {
       breadcrumb={[{ label: "Fees" }]}
       actions={
         <>
+          <Button asChild variant="outline" size="sm">
+            <Link href="/dashboard/fees/settings">
+              <Settings2 aria-hidden className="size-4" />
+              Fee settings
+            </Link>
+          </Button>
           {needsScope(viewer, "fees.manage") ? null : (
             <Button asChild variant="outline" size="sm">
               <Link href="/dashboard/fees/discounts">
