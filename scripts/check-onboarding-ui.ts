@@ -23,9 +23,9 @@ function check(name: string, got: unknown, want: unknown) {
   if (!ok) console.log(`        got:  ${JSON.stringify(got)}\n        want: ${JSON.stringify(want)}`);
 }
 
-check("steps", ["business", "course", "students", "payouts", "subjects", ""].map(parseStep), ["business", "course", "students", "payouts", null, null]);
-check("next", [nextStep("business"), nextStep("course"), nextStep("students"), nextStep("payouts")], ["course", "students", "payouts", null]);
-check("previous", [previousStep("business"), previousStep("students"), previousStep("payouts")], [null, "course", "students"]);
+check("steps", ["business", "subjects", "course", "students", "payouts", "teams", ""].map(parseStep), ["business", "subjects", "course", "students", "payouts", null, null]);
+check("next", [nextStep("business"), nextStep("subjects"), nextStep("course"), nextStep("students"), nextStep("payouts")], ["subjects", "course", "students", "payouts", null]);
+check("previous", [previousStep("business"), previousStep("subjects"), previousStep("course"), previousStep("students"), previousStep("payouts")], [null, "business", "subjects", "course", "students"]);
 check("href", stepHref("course"), "/dashboard/onboarding/course");
 
 check(
@@ -44,10 +44,10 @@ check(
 const zones = timeZoneOptions("Europe/London");
 check("zones start with Johannesburg, then the current one, no repeats", [zones[0], zones[1], zones.length === new Set(zones).size], ["Africa/Johannesburg", "Europe/London", true]);
 
-const a = checklist({ named: true, hasCourse: false, hasStudents: true, payouts: "todo" });
-check("checklist", [a.done, a.total, a.items.map((i) => i.key)], [2, 4, ["business", "course", "students", "payouts"]]);
-const b = checklist({ named: false, hasCourse: true, hasStudents: false, payouts: "not-mine" });
-check("checklist without payouts", [b.done, b.total, b.items.map((i) => i.key)], [1, 3, ["business", "course", "students"]]);
+const a = checklist({ named: true, hasSubjects: true, hasCourse: false, hasStudents: true, payouts: "todo" });
+check("checklist", [a.done, a.total, a.items.map((i) => i.key)], [3, 5, ["business", "subjects", "course", "students", "payouts"]]);
+const b = checklist({ named: false, hasSubjects: false, hasCourse: true, hasStudents: false, payouts: "not-mine" });
+check("checklist without payouts", [b.done, b.total, b.items.map((i) => i.key)], [1, 4, ["business", "subjects", "course", "students"]]);
 
 console.log(failures ? `\n${failures} failed` : "\nAll passed");
 process.exit(failures ? 1 : 0);

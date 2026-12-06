@@ -12,6 +12,7 @@ export const ONBOARDING_PATH = "/dashboard/onboarding";
 
 export const ONBOARDING_STEPS = [
   { key: "business", label: "Business" },
+  { key: "subjects", label: "Subjects" },
   { key: "course", label: "First course" },
   { key: "students", label: "Students" },
   { key: "payouts", label: "Payouts" },
@@ -67,9 +68,10 @@ export function timeZoneOptions(current: string): string[] {
 }
 
 /** The setup checklist on the home page: what's done, in order. */
-export function checklist(state: { named: boolean; hasCourse: boolean; hasStudents: boolean; payouts: "done" | "todo" | "not-mine" }) {
+export function checklist(state: { named: boolean; hasSubjects: boolean; hasCourse: boolean; hasStudents: boolean; payouts: "done" | "todo" | "not-mine" }) {
   const items = [
     { key: "business" as const, label: "Name your organisation", done: state.named },
+    { key: "subjects" as const, label: "Choose your subjects", done: state.hasSubjects },
     { key: "course" as const, label: "Create a course", done: state.hasCourse },
     { key: "students" as const, label: "Add students", done: state.hasStudents },
     ...(state.payouts === "not-mine" ? [] : [{ key: "payouts" as const, label: "Connect payouts", done: state.payouts === "done" }]),
