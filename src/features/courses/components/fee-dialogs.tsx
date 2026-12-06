@@ -21,10 +21,11 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { issueInvoice, markInvoicePaidOffsite, voidInvoice, voidOffsitePayment } from "@/features/payments/fee-actions";
+import { applyFeeDiscount, issueInvoice, markInvoicePaidOffsite, voidInvoice, voidOffsitePayment } from "@/features/payments/fee-actions";
 
 import { noteProblem, parseRandToCents } from "../lib/admin-billing-ui";
 import { formatRand } from "../lib/billing-ui";
+import { checkoutErrorMessage } from "../lib/fee-pay-ui";
 import { payoutErrorMessage } from "../lib/payouts-ui";
 
 const SELECT =
@@ -400,6 +401,80 @@ function VoidOffsiteForm({ payment, onDone }: { payment: { id: string; amountCen
         <Button type="submit" variant="destructive" disabled={busy}>
           {busy ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
           Undo payment
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+/* ── Apply a discount code to one student's fee ──────────────────────── */
+
+/**
+ * Owners and admins put one of the workspace's codes on an open fee, for a
+ * family who should have had it (applyFeeDiscount; billing.md Draft 1.19).
+ * The code's own rules apply: dates, courses and how often it's used.
+ */
+export function ApplyCodeButton({ fee }: { fee: { id: string; number: string; learnerId: string; learnerName: string } }) {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <>
+      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)}>
+        Apply a discount code
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>{open ? <ApplyCodeForm fee={fee} onDone={() => setOpen(false)} /> : null}</DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+function ApplyCodeForm({ fee, onDone }: { fee: { id: string; number: string; learnerId: string; learnerName: string }; onDone: () => void }) {
+  const router = useRouter();
+  const ids = React.useId();
+  const [code, setCode] = React.useState("");
+  const [error, setError] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    const c = code.trim().toUpperCase();
+    if (c.length < 3) return setError("Enter the code, for example SIBLING15.");
+    setBusy(true);
+    setError(null);
+    const res = await applyFeeDiscount({ learnerId: fee.learnerId, code: c, invoiceIds: [fee.id] });
+    setBusy(false);
+    if (!res?.data) return setError(res?.validationErrors ? "Check the code and try again." : checkoutErrorMessage(res?.serverError));
+    if (res.data.invoices.length === 0 || res.data.discountCents <= 0) return setError("The code didn't take anything off this fee. It may already have a discount.");
+    toast.success(`${res.data.code} applied: ${formatRand(res.data.discountCents)} off ${fee.number}.`);
+    onDone();
+    router.refresh();
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4" noValidate>
+      <DialogHeader>
+        <DialogTitle>Apply a discount code to {fee.number}</DialogTitle>
+        <DialogDescription>
+          For {fee.learnerName || "this student"}. The code&apos;s own rules apply: its dates, its courses and how many times a student can use
+          it. A fee already being paid, or with a discount, is left as it is.
+        </DialogDescription>
+      </DialogHeader>
+      <div className="space-y-1.5">
+        <Label htmlFor={`${ids}-code`}>Code</Label>
+        <Input id={`${ids}-code`} value={code} onChange={(e) => setCode(e.target.value)} maxLength={32} className="w-48 font-mono uppercase" autoCapitalize="characters" />
+      </div>
+      {error ? (
+        <p role="alert" className="text-destructive text-sm">
+          {error}
+        </p>
+      ) : null}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={onDone} disabled={busy}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={busy}>
+          {busy ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
+          Apply code
         </Button>
       </DialogFooter>
     </form>

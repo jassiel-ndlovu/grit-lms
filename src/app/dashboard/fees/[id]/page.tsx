@@ -14,7 +14,7 @@ import { StatusChip } from "@/components/shell/status-chip";
 import { PageFrame, PageSection, PageTitle } from "@/components/shell/page-frame";
 import { PropertyList, PropertyRow } from "@/components/ui/property-list";
 import { isBillingEnabled } from "@/features/billing/errors";
-import { FeeRowActions, VoidOffsiteButton } from "@/features/courses/components/fee-dialogs";
+import { ApplyCodeButton, FeeRowActions, VoidOffsiteButton } from "@/features/courses/components/fee-dialogs";
 import { FEES_PATH } from "@/features/courses/components/fees-list";
 import { formatRand } from "@/features/courses/lib/billing-ui";
 import { feeChip } from "@/features/courses/lib/payouts-ui";
@@ -22,6 +22,7 @@ import { getFeeInvoice } from "@/features/payments/fee-queries";
 import { getUserPreferences } from "@/features/users/preferences";
 import { DEFAULT_TIME_ZONE, formatDate, resolveLocale, type DateContext } from "@/lib/datetime";
 import { can, getViewer } from "@/lib/viewer";
+import { needsScope } from "@/lib/viewer-core";
 
 export const metadata = { title: "Fee" };
 
@@ -62,7 +63,13 @@ export default async function FeePage({ params }: { params: Promise<{ id: string
       status={<StatusChip tone={chip.tone}>{chip.label}</StatusChip>}
       actions={
         inv.status === "OPEN" && !inv.paymentInProgress ? (
-          <FeeRowActions fee={{ id: inv.id, number: inv.number, learnerName: inv.learnerName, totalCents: inv.totalCents }} canMarkOffsite={canMark} />
+          <div className="flex items-center gap-2">
+            {/* Owners and admins only (applyFeeDiscount); one discount per fee. */}
+            {!needsScope(viewer, "fees.manage") && !inv.discount && inv.learnerId ? (
+              <ApplyCodeButton fee={{ id: inv.id, number: inv.number, learnerId: inv.learnerId, learnerName: inv.learnerName }} />
+            ) : null}
+            <FeeRowActions fee={{ id: inv.id, number: inv.number, learnerName: inv.learnerName, totalCents: inv.totalCents }} canMarkOffsite={canMark} />
+          </div>
         ) : null
       }
     >

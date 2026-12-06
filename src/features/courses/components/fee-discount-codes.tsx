@@ -45,11 +45,13 @@ export type FeeCode = {
   redemptions: number;
   durationPeriods: number | null;
   active: boolean;
+  /** Empty: every course. */
+  courseIds?: string[];
 };
 
 /* ───── The list ───── */
 
-export function FeeCodeList({ codes, ctx, now }: { codes: FeeCode[]; ctx: DateContext; now: string }) {
+export function FeeCodeList({ codes, ctx, now, courseNames = {} }: { codes: FeeCode[]; ctx: DateContext; now: string; courseNames?: Record<string, string> }) {
   // The form saves whole UTC days (start 00:00, end 23:59:59), so show them in UTC too.
   const day = (iso: string) => formatDate(iso, { ...ctx, timeZone: "UTC" }, { day: "numeric", month: "short", year: "numeric" });
   if (codes.length === 0) {
@@ -84,6 +86,9 @@ export function FeeCodeList({ codes, ctx, now }: { codes: FeeCode[]; ctx: DateCo
                 <td className="py-2 pr-3">
                   <span className="text-foreground font-mono text-xs">{c.code}</span>
                   <span className="text-muted-foreground block text-xs">{c.description}</span>
+                  {c.courseIds?.length ? (
+                    <span className="text-muted-foreground block text-xs">Only {c.courseIds.map((id) => courseNames[id] ?? "a course no longer listed").join(", ")}</span>
+                  ) : null}
                 </td>
                 <td className="py-2 pr-3">
                   {discountLabel(c, formatRand)}
@@ -165,12 +170,14 @@ function TurnOff({ code }: { code: FeeCode }) {
 
 /* ───── A new code ───── */
 
-export function FeeCodeForm() {
+export function FeeCodeForm({ courses = [] }: { courses?: Array<{ id: string; name: string }> }) {
   const router = useRouter();
   const ids = React.useId();
   const today = new Date().toISOString().slice(0, 10);
   const blank = { code: "", description: "", kind: "PERCENT" as "PERCENT" | "FIXED", value: "", startsOn: today, endsOn: "", maxStudents: "", payments: "" };
   const [f, setF] = React.useState(blank);
+  // None ticked: every course (billing.md Draft 1.19, courseIds).
+  const [only, setOnly] = React.useState<ReadonlySet<string>>(() => new Set());
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const set = <K extends keyof typeof f>(k: K) => (v: (typeof f)[K]) => setF((s) => ({ ...s, [k]: v }));
@@ -202,11 +209,13 @@ export function FeeCodeForm() {
       endsAt: f.endsOn ? `${f.endsOn}T23:59:59.000Z` : null,
       maxRedemptions,
       durationPeriods,
+      courseIds: only.size ? [...only] : null,
     });
     setBusy(false);
     if (!res?.data) return setError(res?.validationErrors ? "Check the fields and try again." : checkoutErrorMessage(res?.serverError));
     toast.success(`Code ${res.data.code} created. Share it with parents.`);
     setF(blank);
+    setOnly(new Set());
     router.refresh();
   }
 
@@ -264,6 +273,32 @@ export function FeeCodeForm() {
           <Input id={`${ids}-dur`} inputMode="numeric" value={f.payments} onChange={(e) => set("payments")(e.target.value)} className="w-28" placeholder="Every one" />
         </div>
       </div>
+
+      {courses.length > 1 ? (
+        <fieldset className="space-y-2">
+          <legend className="text-sm font-medium">Courses</legend>
+          <p className="text-muted-foreground text-xs">Leave them all unticked for every course, or tick the ones the code is for.</p>
+          <div className="grid gap-1.5 sm:grid-cols-2">
+            {courses.map((c) => (
+              <label key={c.id} className="inline-flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={only.has(c.id)}
+                  onChange={(e) =>
+                    setOnly((prev) => {
+                      const next = new Set(prev);
+                      if (e.target.checked) next.add(c.id);
+                      else next.delete(c.id);
+                      return next;
+                    })
+                  }
+                />
+                {c.name}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ) : null}
 
       {error ? (
         <p role="alert" className="text-destructive text-sm">

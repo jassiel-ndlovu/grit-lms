@@ -12,6 +12,7 @@ import { PageFrame, PageTitle } from "@/components/shell/page-frame";
 import { isBillingEnabled } from "@/features/billing/errors";
 import { FeeCodeForm, FeeCodeList } from "@/features/courses/components/fee-discount-codes";
 import { payoutErrorMessage } from "@/features/courses/lib/payouts-ui";
+import { feeCourses } from "@/features/courses/fee-courses";
 import { listFeeDiscountCodes } from "@/features/payments/fee-queries";
 import { getUserPreferences } from "@/features/users/preferences";
 import { DEFAULT_TIME_ZONE, resolveLocale } from "@/lib/datetime";
@@ -26,7 +27,8 @@ export default async function FeeDiscountsPage() {
   if (!viewer) redirect("/auth");
   if (!viewer.workspace || !can(viewer, "fees.manage") || needsScope(viewer, "fees.manage")) notFound();
 
-  const prefs = await getUserPreferences(viewer.user.id);
+  const [prefs, courses] = await Promise.all([getUserPreferences(viewer.user.id), feeCourses(viewer)]);
+  const courseNames = Object.fromEntries(courses.map((c) => [c.id, c.name]));
   const ctx = { timeZone: prefs.timeZone ?? DEFAULT_TIME_ZONE, locale: resolveLocale(prefs.preferredLanguage) };
 
   let codes;
@@ -55,7 +57,7 @@ export default async function FeeDiscountsPage() {
           Codes
         </h2>
         {codes ? (
-          <FeeCodeList codes={codes} ctx={ctx} now={new Date().toISOString()} />
+          <FeeCodeList codes={codes} ctx={ctx} now={new Date().toISOString()} courseNames={courseNames} />
         ) : (
           <p role="alert" className="text-muted-foreground text-sm">
             We couldn&apos;t load your codes. {failed}{" "}
@@ -70,7 +72,7 @@ export default async function FeeDiscountsPage() {
         <h2 id="new-code-heading" className="text-foreground text-sm font-semibold">
           New code
         </h2>
-        <FeeCodeForm />
+        <FeeCodeForm courses={courses.map((c) => ({ id: c.id, name: c.name }))} />
       </section>
     </PageFrame>
   );
