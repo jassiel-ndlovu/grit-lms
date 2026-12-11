@@ -89,7 +89,8 @@ const KINDS = [
   },
 ];
 
-export function KindChooser() {
+/** `billing`: payments are open, so the trial starts at once; otherwise it starts when they open. */
+export function KindChooser({ billing }: { billing: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = React.useState<"SOLO" | "ORGANISATION" | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -134,7 +135,8 @@ export function KindChooser() {
         ))}
       </div>
       <p className="text-muted-foreground text-xs">
-        You can&apos;t change this later, but you can set up another organisation. Your 14-day trial starts now, with no card.
+        You can&apos;t change this later, but you can set up another organisation.{" "}
+        {billing ? "Your 14-day trial starts now, with no card." : "Nexa is free until payments open. Your 14-day trial starts then, with no card."}
       </p>
       <ErrorText error={error} />
     </div>

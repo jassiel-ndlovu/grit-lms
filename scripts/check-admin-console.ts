@@ -225,7 +225,9 @@ const cap = (source: CapRow["source"], limitQuantity: number, extra: Partial<Cap
 const own = [cap("TUTOR", 100), cap("TRIAL", 50)];
 check("own caps apply without an admin cap", effectiveCaps(own, "AI_MARKS", t0).length, 2);
 check("lowest hard stop blocks", blockingCap(own, "AI_MARKS", t0, true)?.limitQuantity, 50);
-check("own caps don't block with billing off", blockingCap(own, "AI_MARKS", t0, false), null);
+check("own caps don't block with billing off", blockingCap([cap("TUTOR", 100)], "AI_MARKS", t0, false), null);
+check("the trial's AI limits block with billing off", blockingCap([cap("TRIAL", 50)], "AI_MARKS", t0, false)?.limitQuantity, 50);
+check("the trial's student limit doesn't block with billing off", blockingCap([cap("TRIAL", 20, { meter: "ACTIVE_STUDENTS" })], "ACTIVE_STUDENTS", t0, false), null);
 const raised = [...own, cap("ADMIN", 500)];
 check("an admin cap overrides, even upwards", [effectiveCaps(raised, "AI_MARKS", t0).length, blockingCap(raised, "AI_MARKS", t0, true)?.limitQuantity], [1, 500]);
 check("an admin cap blocks with billing off", blockingCap(raised, "AI_MARKS", t0, false)?.source, "ADMIN");

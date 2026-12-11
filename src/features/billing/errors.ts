@@ -33,6 +33,15 @@ export function isBillingEnabled(): boolean {
   return process.env.BILLING === "1";
 }
 
+/**
+ * Tutors may set up their own organisation: ONBOARDING=1, or billing on
+ * (owner, 11 Dec 2026: open before payments are). With billing off the
+ * 14-day trial waits for billing to start (workspaces/onboarding.ts).
+ */
+export function isOnboardingEnabled(): boolean {
+  return isBillingEnabled() || process.env.ONBOARDING === "1";
+}
+
 export function assertBillingEnabled(): void {
   if (!isBillingEnabled()) throw new BillingError("BILLING_DISABLED", "Payments aren't switched on yet.");
 }

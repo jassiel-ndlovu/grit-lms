@@ -17,6 +17,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
+import { isOnboardingEnabled } from "@/features/billing/errors";
 import { viewerActionClient } from "@/lib/safe-action";
 import { ViewerError } from "@/lib/viewer";
 
@@ -33,5 +34,6 @@ export const chooseAccountRole = viewerActionClient
   .action(async ({ parsedInput: { role }, ctx: { viewer } }) => {
     if (!(await chooseRoleFor(viewer.user.id, role))) throw new ViewerError("FORBIDDEN");
     revalidatePath("/", "layout");
-    return { role, next: NEXT[role] };
+    // Without onboarding its page is a 404, so a tutor goes home instead.
+    return { role, next: role === "TUTOR" && !isOnboardingEnabled() ? "/dashboard" : NEXT[role] };
   });

@@ -11,7 +11,7 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
-import { assertBillingEnabled } from "@/features/billing/errors";
+import { BillingError, isOnboardingEnabled } from "@/features/billing/errors";
 import { viewerActionClient, writableViewerActionClient } from "@/lib/safe-action";
 import { prisma } from "@/lib/db";
 import { MEETING_PROVIDERS } from "@/lib/viewer-core";
@@ -63,8 +63,8 @@ export const switchViewerMode = viewerActionClient
 /**
  * Onboarding "Solo or Organisation" (ux/01, section 3): creates the
  * workspace with the caller as OWNER, starts the 14-day trial, and makes it
- * the active workspace. Needs a verified email. Behind BILLING=1, since the
- * trial is part of billing.
+ * the active workspace. Needs a verified email. Behind ONBOARDING=1 or
+ * BILLING=1; with billing off the trial waits for billing to start.
  */
 export const createWorkspace = viewerActionClient
   .schema(z.object({
@@ -75,7 +75,7 @@ export const createWorkspace = viewerActionClient
     trial: z.boolean().optional(),
   }))
   .action(async ({ parsedInput, ctx: { viewer } }) => {
-    assertBillingEnabled();
+    if (!isOnboardingEnabled()) throw new BillingError("FORBIDDEN", "Setting up an organisation isn't open yet.");
     const r = await createWorkspaceFor(
       { id: viewer.user.id, name: viewer.user.name, email: viewer.user.email, emailVerified: viewer.user.emailVerified },
       parsedInput,
