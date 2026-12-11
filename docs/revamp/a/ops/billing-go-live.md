@@ -44,6 +44,14 @@ Agent A, 2026-11-22. Needs the owner's go-ahead at each marked step.
    - watch Sentry and the email queue for a day.
 6. **Rollback:** remove `BILLING` and redeploy. Pages hide and the jobs stop at once. Nothing already billed is undone.
 
+## Organisation setup opened early (owner, 2026-12-11)
+
+Tutors can set up organisations before billing, with `ONBOARDING=1` in production. Billing still goes on in January.
+
+- Organisations made before then are in their trial with no end date. The first billing job after `BILLING=1` starts their 14 days.
+- Until then, everything is free, the payouts step is hidden, and new organisations have AI limits (100 AI marks, and the trial's credits as an AI cost limit, per 30 days).
+- To close it again: remove `ONBOARDING` and redeploy. Existing organisations keep working.
+
 ## Owner decision (2026-11-22)
 
 No early access. Billing, onboarding and trials go live together in January, with the live Paystack keys and the move to Stage 2. Nothing changes in production before then.

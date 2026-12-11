@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Check } from "lucide-react";
 
 import { StatusChip } from "@/components/shell/status-chip";
+import { isBillingEnabled } from "@/features/billing/errors";
 import { cn } from "@/lib/utils";
 
 import { ONBOARDING_STEPS, stepHref, type OnboardingStep } from "../lib/onboarding-ui";
@@ -21,7 +22,9 @@ export function OnboardingFrame({
   trialDays: number | null;
   children: React.ReactNode;
 }) {
-  const at = step ? ONBOARDING_STEPS.findIndex((s) => s.key === step) : -1;
+  // Payouts open with billing.
+  const steps = ONBOARDING_STEPS.filter((s) => s.key !== "payouts" || isBillingEnabled());
+  const at = step ? steps.findIndex((s) => s.key === step) : -1;
   return (
     <div className="bg-background min-h-dvh">
       <header className="border-border flex items-center justify-between gap-4 border-b px-4 py-3 sm:px-6">
@@ -38,7 +41,7 @@ export function OnboardingFrame({
         {step ? (
           <nav aria-label="Setup steps">
             <ol className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-              {ONBOARDING_STEPS.map((s, i) => {
+              {steps.map((s, i) => {
                 const done = i < at;
                 const current = i === at;
                 return (

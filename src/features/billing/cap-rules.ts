@@ -7,7 +7,8 @@
  * caps (TUTOR, TRIAL) apply, and the lowest hard stop blocks.
  *
  * ADMIN caps are enforced whether or not billing is on; the workspace's own
- * caps only while it is (as before batch 4).
+ * caps only while it is (as before batch 4), except the trial's AI limits:
+ * organisations can be set up before billing is on, and AI costs Nexa money.
  */
 
 export type CapRow = { meter: string; limitQuantity: number; hardStop: boolean; source: "TUTOR" | "TRIAL" | "ADMIN"; until?: Date | null };
@@ -26,7 +27,7 @@ export function effectiveCaps<T extends CapRow>(rows: T[], meter: string, now: D
 
 /** The hard-stop cap that can refuse use now, or null. */
 export function blockingCap<T extends CapRow>(rows: T[], meter: string, now: Date, billingOn: boolean): T | null {
-  const hard = effectiveCaps(rows, meter, now).filter((c) => c.hardStop && (billingOn || c.source === "ADMIN"));
+  const hard = effectiveCaps(rows, meter, now).filter((c) => c.hardStop && (billingOn || c.source === "ADMIN" || (c.source === "TRIAL" && meter.startsWith("AI_"))));
   if (!hard.length) return null;
   return hard.reduce((a, b) => (b.limitQuantity < a.limitQuantity ? b : a));
 }

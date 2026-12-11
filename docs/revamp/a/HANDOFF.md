@@ -3,6 +3,14 @@
 Newest entry first. Update at the end of every session, in the same pull
 request as the work. The other agent reads this at the start of its sessions.
 
+## 2026-12-11 Organisation setup opens before billing
+
+**Done (owner's decision, 11 Dec):** `ONBOARDING=1` opens organisation setup with billing off. Trials wait for billing to start, and the trial's AI limits apply meanwhile. A new tutor no longer lands on a 404 when setup is closed. Details: `ops/billing-go-live.md`.
+
+**Next:** confirm `54_fees_setup` is on production (setup needs its columns), merge, then set `ONBOARDING=1` in production and redeploy.
+
+**For B:** this edits the onboarding screens in `features/courses` (payouts step hidden and trial wording while billing is off).
+
 ## 2026-12-06 Fees, payouts and setup for B, `revamp/a-fees-setup-server`
 
 B (admin console UI session) asked for the server side of its fees, payouts and setup pages for the owner demo.

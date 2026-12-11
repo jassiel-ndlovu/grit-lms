@@ -10,7 +10,7 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowRight, Check } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { isBillingEnabled } from "@/features/billing/errors";
+import { isBillingEnabled, isOnboardingEnabled } from "@/features/billing/errors";
 import { OnboardingFrame, StepHeading } from "@/features/courses/components/onboarding-frame";
 import { CourseForm } from "@/features/courses/components/course-form";
 import { BusinessForm, SubjectsForm } from "@/features/courses/components/onboarding-forms";
@@ -32,11 +32,13 @@ interface PageProps {
 }
 
 export default async function OnboardingStepPage({ params }: PageProps) {
-  if (!isBillingEnabled()) notFound();
+  if (!isOnboardingEnabled()) notFound();
   const viewer = await getViewer();
   if (!viewer) redirect("/auth");
   const step = parseStep((await params).step);
   if (!step) notFound();
+  // Payouts open with billing.
+  if (step === "payouts" && !isBillingEnabled()) redirect("/dashboard");
   // Setting up needs a workspace you run; anyone else starts from the choice.
   if (!viewer.workspace || !can(viewer, "workspace.settings")) redirect(ONBOARDING_PATH);
 
@@ -103,8 +105,8 @@ export default async function OnboardingStepPage({ params }: PageProps) {
             <Link href={stepHref("course")}>Back</Link>
           </Button>
           <Button asChild variant="outline">
-            <Link href={stepHref("payouts")}>
-              Next
+            <Link href={isBillingEnabled() ? stepHref("payouts") : "/dashboard"}>
+              {isBillingEnabled() ? "Next" : "Finish setting up"}
               <ArrowRight aria-hidden className="size-4" />
             </Link>
           </Button>

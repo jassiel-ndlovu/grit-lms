@@ -2,6 +2,7 @@
  * The billing job (design 03, section 7), run hourly by /api/cron/billing.
  * Every step is idempotent, so a late or repeated run is safe:
  *
+ *   0. Trials waiting for billing (no end date) start their 14 days.
  *   1. Trials: an email 4 days and 1 day before the end; unpaid trials go
  *      READ_ONLY with an email.
  *   2. Comps that reached compedUntil end: back to ACTIVE (renewed and
@@ -43,6 +44,8 @@ const TRIAL_EMAIL_DAYS = [4, 1] as const; // design: day 10 and day 13 of 14
 export type BillingRunResult = {
   skipped?: string;
   trialEmails: number;
+  /** Trials that were waiting for billing to be switched on. */
+  trialsStarted?: number;
   trialsEnded: number;
   compsEnded: number;
   cancelled: number;
@@ -87,6 +90,16 @@ export async function runBillingJob(opts: { provider?: PaymentProvider; now?: Da
     r.errors++;
     console.error(`[billing] ${step} ${id}:`, (e as Error).message);
   };
+
+  // 0. Organisations set up before billing was on (ONBOARDING=1): their trial starts now.
+  try {
+    r.trialsStarted = (await prisma.workspace.updateMany({
+      where: { billingState: "TRIAL", trialEndsAt: null },
+      data: { trialEndsAt: new Date(now.getTime() + config.trialDays * DAY) },
+    })).count;
+  } catch (e) {
+    fail("trial start", "all", e);
+  }
 
   // 1. Trials.
   const trials = await prisma.workspace.findMany({

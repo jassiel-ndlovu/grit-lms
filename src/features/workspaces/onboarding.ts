@@ -10,6 +10,10 @@
  *     period at once. Never paid, it is deleted 2 months later like an
  *     ended trial.
  *
+ * With billing off (ONBOARDING=1 alone) every workspace gets the trial, with
+ * no end date: nobody could pay. The billing job's first run starts its 14
+ * days. AI use has the trial's limits meanwhile.
+ *
  * Server only; takes the user so scripts can test it.
  */
 
@@ -17,9 +21,10 @@ import "server-only";
 
 import { randomBytes } from "node:crypto";
 
+import { AI_CREDITS } from "@/features/ai-credits/credits-math";
 import { getBillingConfig } from "@/features/billing/data";
 import { addCalendarMonths } from "@/features/payments/settlement-rules";
-import { BillingError } from "@/features/billing/errors";
+import { BillingError, isBillingEnabled } from "@/features/billing/errors";
 import { Prisma } from "@/generated/prisma";
 import { prisma } from "@/lib/db";
 
@@ -30,6 +35,9 @@ export const TRIAL_CAPS = [
   { meter: "ACTIVE_STUDENTS", limitQuantity: 20 },
   { meter: "AI_MARKS", limitQuantity: 100 },
 ] as const;
+
+/** Nexa's AI cost for a workspace per 30 days while billing is off, in rand cents: credits aren't metered then. */
+export const FREE_AI_SPEND_CENTS = AI_CREDITS.trialCredits;
 
 /** How many workspaces one person may own, each with its own trial. */
 export const MAX_OWNED_WORKSPACES = 3;
@@ -73,8 +81,9 @@ export async function createWorkspaceFor(
   const owned = await prisma.membership.count({ where: { userId: user.id, role: "OWNER", status: "ACTIVE" } });
   if (owned >= MAX_OWNED_WORKSPACES) throw new BillingError("FORBIDDEN", `You can own up to ${MAX_OWNED_WORKSPACES} workspaces`);
   const config = await getBillingConfig();
-  const trial = input.trial ?? true;
-  const trialEndsAt = trial ? new Date(now.getTime() + config.trialDays * DAY) : now;
+  const billing = isBillingEnabled();
+  const trial = !billing || (input.trial ?? true);
+  const trialEndsAt = !billing ? null : trial ? new Date(now.getTime() + config.trialDays * DAY) : now;
 
   return prisma.$transaction(async (tx) => {
     const ws = await tx.workspace.create({
@@ -85,11 +94,12 @@ export async function createWorkspaceFor(
     await tx.subscription.create({
       data: { workspaceId: ws.id, billingEmail: user.email, ...(trial ? {} : { readOnlySince: now, deleteAfter: addCalendarMonths(now, 2) }) },
     });
-    if (trial) await tx.usageCap.createMany({ data: TRIAL_CAPS.map((c) => ({ workspaceId: ws.id, meter: c.meter, limitQuantity: c.limitQuantity, source: "TRIAL" as const })) });
+    const caps = billing ? TRIAL_CAPS : [...TRIAL_CAPS, { meter: "AI_SPEND_CENTS" as const, limitQuantity: FREE_AI_SPEND_CENTS }];
+    if (trial) await tx.usageCap.createMany({ data: caps.map((c) => ({ workspaceId: ws.id, meter: c.meter, limitQuantity: c.limitQuantity, source: "TRIAL" as const })) });
     await tx.auditLog.create({
       data: { workspaceId: ws.id, actorUserId: user.id, action: "workspace.create", targetType: "Workspace", targetId: ws.id, data: { kind: input.kind, membershipId: m.id, trial } },
     });
-    return { workspaceId: ws.id, slug: ws.slug, name: ws.name, kind: ws.kind, trial, trialEndsAt: trial ? ws.trialEndsAt!.toISOString() : null };
+    return { workspaceId: ws.id, slug: ws.slug, name: ws.name, kind: ws.kind, trial, trialEndsAt: trial ? (ws.trialEndsAt?.toISOString() ?? null) : null };
   }, { timeout: 30_000 });
 }
 

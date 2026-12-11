@@ -7,14 +7,14 @@
 
 import "server-only";
 
-import { isBillingEnabled } from "@/features/billing/errors";
+import { isBillingEnabled, isOnboardingEnabled } from "@/features/billing/errors";
 import { getOnboarding } from "@/features/workspaces/onboarding-queries";
 import type { Viewer } from "@/lib/viewer";
 
 import { checklist } from "./lib/onboarding-ui";
 
 export async function setupChecklistFor(viewer: Viewer | null) {
-  if (!viewer?.workspace || !isBillingEnabled()) return null;
+  if (!viewer?.workspace || !isOnboardingEnabled()) return null;
   const o = await getOnboarding().catch(() => null);
   if (!o || o.billingState !== "TRIAL" || o.dismissedAt || o.allDone) return null;
   const list = checklist({
@@ -22,7 +22,9 @@ export async function setupChecklistFor(viewer: Viewer | null) {
     hasSubjects: o.steps.subjects,
     hasCourse: o.steps.course,
     hasStudents: o.steps.students,
-    payouts: o.steps.payouts,
+    // Payouts open with billing.
+    payouts: isBillingEnabled() ? o.steps.payouts : "not-mine",
   });
+  if (list.done === list.total) return null;
   return { workspaceId: o.workspaceId, items: list.items };
 }

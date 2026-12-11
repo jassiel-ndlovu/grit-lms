@@ -24,7 +24,7 @@ import { PreferencesProvider } from "@/components/preferences-provider";
 import { AppShell, type ShellUser } from "@/components/shell/app-shell";
 import { navSectionsFor } from "@/components/shell/nav-config";
 import { WorkspaceAccessProvider } from "@/components/shell/workspace-access";
-import { isBillingEnabled } from "@/features/billing/errors";
+import { isBillingEnabled, isOnboardingEnabled } from "@/features/billing/errors";
 import { getUserPreferences } from "@/features/users/preferences";
 import { ShellBanners } from "@/components/shell/shell-banners";
 import { auth } from "@/lib/auth";
@@ -70,7 +70,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
         workspaces: viewer.workspaces.map((w) => ({ id: w.id, name: w.name, as: w.as })),
         workspaceId: viewer.workspace?.id ?? null,
         canCreateWorkspace:
-          isBillingEnabled() && viewer.user.emailVerified && (viewer.persona === "staff" || viewer.persona === "none"),
+          isOnboardingEnabled() && viewer.user.emailVerified && (viewer.persona === "staff" || viewer.persona === "none"),
         // Organisation / Tutor switch: only while the organisation teaches.
         mode: viewer.workspace?.teaches ? viewer.mode : null,
         brand: await shellBrand(viewer),
